@@ -45,15 +45,15 @@ Innovation-Adaptive 6D Kalman Filtering (IAKF), 5-Plane FOV Constraints, and
 **Dependency-free C89 SPG + Joint KKT solver**
 
 - Self-contained C89 implementation (`ccmpc_c/src/`) requiring no external optimization libraries (no IPOPT, CasADi, or ACADOS).
-- Replaces outer-loop Iterative Risk Allocation (IRA) re-solves with exact piecewise KKT optimality ($\delta_i^*(\nu^*)$ via 1D dual bisection) directly inside each Barzilai–Borwein / Armijo SPG iteration, computing $\nabla_U J$ via $O(N)$ discrete adjoint RK4 backpropagation.
+- Replaces outer-loop Iterative Risk Allocation (IRA) re-solves with exact piecewise KKT optimality (<i>δ</i><sub>i</sub><sup>*</sup>(<i>ν</i><sup>*</sup>) via 1D dual bisection) directly inside each Barzilai–Borwein / Armijo SPG iteration, computing ∇<sub><i>U</i></sub><i>J</i> via <i>O</i>(<i>N</i>) discrete adjoint RK4 backpropagation.
 
 </td>
 <td width="50%" valign="top">
 
-**Adaptive 6D IAKF & 12D $SO(3)$ ES-EKF**
+**Adaptive 6D IAKF & 12D <i>SO</i>(3) ES-EKF**
 
-- 12D tangent-space Error-State EKF on $SO(3)$ with $\mathrm{Exp}/\mathrm{Log}$ quaternion injection for vehicle state estimation.
-- 6D constant-velocity obstacle KF augmented with **Innovation-Based Adaptive Measurement Covariance (`IAKF`)**, estimating true sensor variance from $\nu_k^2 - P_{p,00}$ to prevent overconfident covariance under unmodeled sensor noise ($\sigma_{\mathrm{obs}} = 0.05\text{ m}$).
+- 12D tangent-space Error-State EKF on <i>SO</i>(3) with Exp/Log quaternion injection for vehicle state estimation.
+- 6D constant-velocity obstacle KF augmented with **Innovation-Based Adaptive Measurement Covariance (`IAKF`)**, estimating true sensor variance from <i>ν</i><sub>k</sub><sup>2</sup> − <i>P</i><sub>p,00</sub> to prevent overconfident covariance under unmodeled sensor noise (<i>σ</i><sub>obs</sub> = 0.05 m).
 
 </td>
 </tr>
@@ -62,8 +62,8 @@ Innovation-Adaptive 6D Kalman Filtering (IAKF), 5-Plane FOV Constraints, and
 
 **5-Plane FOV & 6-DOF Quaternion SMC**
 
-- 5-plane body-fixed depth frustum constraint ($87^\circ \times 58^\circ$, $3.0\text{ m}$ range) combined with look-ahead heading guidance and 3-branch homotopy trajectory initialization.
-- Unwinding-free $SO(3)$ Sliding Mode inner loop coupling lateral velocity tracking errors into smooth `tanh` attitude/thrust compensation (`smc_tracker.c`).
+- 5-plane body-fixed depth frustum constraint (87° × 58°, 3.0 m range) combined with look-ahead heading guidance and 3-branch homotopy trajectory initialization.
+- Unwinding-free <i>SO</i>(3) Sliding Mode inner loop coupling lateral velocity tracking errors into smooth `tanh` attitude/thrust compensation (`smc_tracker.c`).
 
 </td>
 <td valign="top">
