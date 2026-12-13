@@ -1,0 +1,272 @@
+# ==============================================================================
+# CẤU HÌNH CHÍNH THỨC: FOV 3D + ĐO CHIỀU SÂU VOXEL/OCBE + FOV_FULL (JOINT-OPTIMIZED) + SMC
+# Chạy trực tiếp qua:
+#   .venv\Scripts\python.exe -m simulation.interfaces.cli.native --headless --config config/mujoco_native_fov_optimized_smc.yaml
+# ==============================================================================
+name: ccmpc-mujoco-native-fov-optimized-smc
+
+start:
+  x: 0.8
+  y: -1.0
+  z: 0.9
+  roll_deg: -20.0
+  pitch_deg: 20.0
+  yaw_deg: -100.0
+
+goal:
+  position: {x: 0.9, y: 14.5, z: 1.7}
+  euler: {roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 90.0}
+
+corridor:
+  enabled: true
+  x_min: -2.30
+  x_max: 3.90
+  y_min: -1.50
+  y_max: 16.50
+  z_min: 0.00
+  z_max: 4.00
+  has_ceiling: true
+  wall_thickness_m: 0.12
+  wall_filter_margin_m: 0.16
+  goal_wall_margin_m: 0.50
+  goal_conflict_policy: clamp
+  auto_fit_obstacles: false
+
+waypoint_switch_radius_m: 0.70
+waypoints: []
+
+simulation:
+  duration_s: 24.0
+  mpc_timestep_s: 0.05
+  mujoco_timestep_s: 0.002
+  horizon_steps: 20
+  max_solver_iterations: 60
+  stop_on_goal: false
+  goal_tolerance_m: 0.35
+  stop_on_collision: false
+
+controller:
+  bounds:
+    thrust: 0.085
+    torque_rp: 0.002
+    torque_yaw: 0.0004
+  safety_margin: 0.19
+  weights:
+    w_pos: [2.0, 2.0, 2.0]
+    w_vel: [1.2, 1.2, 1.5]
+    w_att: 80.0
+    w_rate: [2.0, 2.0, 0.5]
+    r_ctrl: [280.0, 26000.0, 26000.0, 55000.0]
+  covariance_propagation:
+    enabled: true
+    mode: open_loop
+    linearization: analytic_first_order
+    acceleration_process_std_mps2: 0.35
+    angular_acceleration_process_std_radps2: 0.60
+    obstacle_acceleration_process_std_mps2: 0.60
+    finite_difference_epsilon: 1.0e-6
+    minimum_covariance_eigenvalue: 1.0e-12
+  chance_constraints:
+    enabled: true
+    type: spherical
+    individual_epsilon: 0.05
+    risk_budget:
+      semantics: joint
+      allocation: uniform
+      total_epsilon: 0.10
+      tolerance: 1.0e-12
+    soft_constraint: true
+    slack_penalty: 1000000.0
+    slack_tolerance_m: 1.0e-6
+    minimum_direction_norm_m: 1.0e-8
+    distance_smoothing_m2: 1.0e-6
+  smc_tracker:
+    enabled: true
+    mass_kg: 0.027
+    lambda_p: [1.0, 1.0, 1.5]
+    lambda_q: [2.5, 2.5, 1.8]
+    k_vz: 0.6
+    eta_vz: 0.20
+    phi_v: 0.12
+    horizontal_coupling: 0.15
+    k_w: [1.2e-4, 1.2e-4, 3.5e-5]
+    eta_w: [8.0e-5, 8.0e-5, 2.0e-5]
+    phi_w: 0.15
+    apply_on_fallback: false
+  safety_fallback:
+    enabled: true
+    solve_deadline_s: 0.05
+    reject_on_deadline_miss: false
+    guarantee_slack_tolerance_m: 1.0e-6
+    maximum_acceptable_slack_m: 0.25
+    accept_certified_slack: true
+    constraint_tolerance_m: 1.0e-6
+    maximum_solver_residual: 1.0e-3
+    command_bound_tolerance: 1.0e-6
+    hold_last_command_steps: 1
+    emergency_after_consecutive_rejections: 20
+
+estimation:
+  enabled: true
+  type: error_state_ekf
+  seed: 42
+  minimum_covariance_eigenvalue: 1.0e-12
+  sensor:
+    position_std_m: 0.03
+    velocity_std_mps: 0.06
+    attitude_std_rad: 0.015
+    angular_rate_std_radps: 0.02
+    obstacle_position_std_m: 0.05
+    vehicle_dropout_probability: 0.0
+    obstacle_dropout_probability: 0.0
+    position_bias_rw_std_m_sqrt_s: 0.0
+    velocity_bias_rw_std_mps_sqrt_s: 0.0
+    attitude_bias_rw_std_rad_sqrt_s: 0.0
+    angular_rate_bias_rw_std_radps_sqrt_s: 0.0
+    obstacle_bias_rw_std_m_sqrt_s: 0.0
+  vehicle_filter:
+    acceleration_process_std_mps2: 0.35
+    angular_acceleration_process_std_radps2: 0.60
+    initial_position_std_m: 0.08
+    initial_velocity_std_mps: 0.12
+    initial_attitude_std_rad: 0.04
+    initial_angular_rate_std_radps: 0.08
+  obstacle_filter:
+    acceleration_process_std_mps2: 0.40
+    initial_position_std_m: 0.10
+    initial_velocity_std_mps: 0.35
+
+fov:
+  enabled: true
+  mode: fov_full
+  hfov_deg: 87.0
+  vfov_deg: 58.0
+  max_range_m: 5.0
+  depth_sigma_range_m: 0.02
+  depth_sigma_angular_rad: 0.01
+  prob_detection: 0.98
+  velocity_cov_cap_mps2: 0.35
+  position_cov_cap_m: 0.22
+  unseen_vel_decay_tau_s: 0.60
+  association_chi2_gate: 25.0
+  known_at_start: []
+  constraint_slack_penalty: 55.0
+  soft_constraint: true
+  apex_tol_m: 0.06
+  yaw_steering:
+    enabled: true
+    lookahead_min_speed_mps: 0.15
+
+perception:
+  mode: voxel_depth
+  ray_width: 48
+  ray_height: 36
+  omni_ray_yaw: 96
+  omni_ray_pitch: 18
+  voxel_size_m: 0.28
+  ray_depth_sigma_m: 0.004
+  min_range_m: 0.05
+  floor_filter_z_m: 0.08
+  ceiling_filter_z_m: 4.5
+  unseen_ttl_s: 1.8
+  position_cov_cap_m: 0.16
+  top_k_voxels: 10
+  max_map_voxels: 300
+
+ira:
+  max_outer_iters: 2
+  step_alpha: 0.50
+  active_margin_sigma: 0.35
+  delta_min: 1.0e-6
+  delta_max: 0.05
+  early_stop_tol: 1.0e-4
+  warm_start_shift: true
+  seed_pre_pass: true
+
+viewer:
+  camera_mode: follow
+  distance: 7.0
+  azimuth: 60.0
+  elevation: -30.0
+  realtime_factor: 1.0
+  show_trail: true
+  show_prediction: true
+  show_obstacle_prediction: true
+  show_safety_envelopes: true
+  show_fov_frustum: true
+  show_contacts: false
+  max_trail_points: 600
+  max_trail_segments: 240
+  status_every_steps: 10
+
+panel:
+  enabled: true
+  update_hz: 15.0
+  history_seconds: 30.0
+  stop_when_closed: true
+  maximum_alerts: 12
+
+recording:
+  enabled: true
+  output_dir: outputs/native
+  max_buffer_samples: 5000
+
+obstacles:
+  - name: "O1_entry_pillar"
+    type: "static"
+    position: [0.15, 1.65, 1.05]
+    size: [0.42, 0.42, 1.60]
+    yaw_deg: 15.0
+    enabled: true
+  - name: "O2_high_dive_beam"
+    type: "static"
+    position: [0.55, 3.10, 1.65]
+    size: [0.48, 0.48, 0.55]
+    yaw_deg: 15.0
+    enabled: true
+  - name: "O3_bobbing_vertical"
+    type: "dynamic_sine_z"
+    base_pos: [-0.45, 4.45, 1.15]
+    amplitude_z: 0.45
+    frequency_hz: 0.55
+    size: [0.40, 0.40, 0.45]
+    enabled: true
+  - name: "O4_chicane_left_wall"
+    type: "static"
+    position: [-0.85, 5.85, 1.20]
+    size: [0.46, 0.46, 1.70]
+    yaw_deg: -20.0
+    enabled: true
+  - name: "O5_sweeper_cross"
+    type: "dynamic_sine_x"
+    base_pos: [0.40, 7.15, 1.05]
+    amplitude_x: 0.85
+    frequency_hz: 0.25
+    size: [0.40, 0.40, 1.20]
+    enabled: true
+  - name: "O6_chicane_right_pillar"
+    type: "static"
+    position: [1.10, 8.45, 1.20]
+    size: [0.70, 0.60, 1.70]
+    yaw_deg: 35.0
+    enabled: true
+  - name: "O7_vertical_gate_bob"
+    type: "dynamic_sine_z"
+    base_pos: [-0.30, 9.85, 1.15]
+    amplitude_z: 0.48
+    frequency_hz: 0.40
+    size: [0.70, 0.55, 0.50]
+    enabled: true
+  - name: "O8_slalom_center_trap"
+    type: "static"
+    position: [0.65, 11.40, 1.15]
+    size: [0.50, 0.90, 1.65]
+    yaw_deg: -60.0
+    enabled: true
+  - name: "O9_final_guard_sweeper"
+    type: "dynamic_sine_x"
+    base_pos: [2.25, 13.10, 1.50]
+    amplitude_x: 0.70
+    frequency_hz: 0.30
+    size: [0.60, 0.60, 1.30]
+    enabled: true

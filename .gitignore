@@ -1,0 +1,31 @@
+# Build artifacts & compiled binaries
+ccmpc_c/build/
+*.exe
+*.dll
+*.so
+*.dylib
+*.obj
+*.o
+*.lib
+*.exp
+*.def
+*.out
+*.slxc
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Temporary test outputs
+ccmpc_c/outputs/_test_*
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
