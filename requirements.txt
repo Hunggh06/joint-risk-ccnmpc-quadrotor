@@ -1,6 +1,9 @@
 numpy>=1.26,<3.0
 scipy>=1.11,<2.0
+pandas>=2.0,<3.0
 mujoco>=3.2,<4.0
 PyYAML>=6.0,<7.0
 matplotlib>=3.8,<4.0
+Pillow>=10.0,<12.0
+imageio>=2.34,<3.0
 pytest>=8.0

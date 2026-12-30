@@ -267,14 +267,15 @@ class MuJoCoPlant:
             )
         )
         obs_any, gnd_any, wall_any = False, False, False
+        disturbance = self.data.xfrc_applied[self.quad_id].copy()
         for substep in range(int(n_substeps)):
             t = time_s + substep * float(self.model.opt.timestep)
             self._update_dynamic_obstacles(t)
             rotation = self.data.xmat[self.quad_id].reshape(3, 3)
             body_thrust = np.array([0.0, 0.0, total_thrust])
             body_torque = np.array([tau_x, tau_y, tau_z])
-            self.data.xfrc_applied[self.quad_id, :3] = rotation @ body_thrust
-            self.data.xfrc_applied[self.quad_id, 3:6] = rotation @ body_torque
+            self.data.xfrc_applied[self.quad_id, :3] = rotation @ body_thrust + disturbance[:3]
+            self.data.xfrc_applied[self.quad_id, 3:6] = rotation @ body_torque + disturbance[3:6]
             self.mujoco.mj_step(self.model, self.data)
             oh, gh, wh = self._check_raw_contacts_detailed()
             obs_any |= oh

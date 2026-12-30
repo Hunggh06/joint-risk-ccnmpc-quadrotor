@@ -82,6 +82,7 @@
 #define CCMPC_DELTA_MAX               0.05
 #define CCMPC_RISK_MODE_OPTIMIZED     0
 #define CCMPC_RISK_MODE_UNIFORM       1
+#define CCMPC_RISK_MODE_IRA           2
 #define CCMPC_UNIFORM_MAX_INNER_ITERS 30
 
 #define CCMPC_CC_WHITENED_WEIGHT      650.0

@@ -8,6 +8,8 @@
 
 void env_set_scenario(int scenario_id);
 int  env_get_scenario(void);
+void env_set_obs_motion_profile(int profile_id); /* 0: sinusoidal (default), 1: non-sinusoidal trapezoidal stop-and-go */
+int  env_get_obs_motion_profile(void);
 void env_get_obs_specs(double obs_sz[CCMPC_N_OBS][3], double obs_yaw_rad[CCMPC_N_OBS]);
 void env_get_obs_is_dynamic(int is_dynamic[CCMPC_N_OBS]);
 void env_get_obs_pos_true(double t, double obs_pos[CCMPC_N_OBS][3]);

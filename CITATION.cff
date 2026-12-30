@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software or benchmark suite in your research, please cite it as below."
+type: software
+title: "Real-Time Joint Risk Allocation Chance-Constrained NMPC for Quadrotors"
+version: 1.0.0
+date-released: "2026-12-30"
+license: MIT
+repository-code: "https://github.com/Hunggh06/joint-risk-ccnmpc-quadrotor"
+url: "https://github.com/Hunggh06/joint-risk-ccnmpc-quadrotor"
+authors:
+  - family-names: "Do"
+    given-names: "Viet Hung"
+    alias: "Hunggh06"
+keywords:
+  - quadrotor
+  - chance-constrained-mpc
+  - joint-risk-allocation
+  - nonlinear-mpc
+  - predictive-safety-filter
+  - augmented-lagrangian
+  - mujoco
+  - c89

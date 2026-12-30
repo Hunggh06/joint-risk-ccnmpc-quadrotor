@@ -18,10 +18,87 @@ typedef struct {
     int    has_lane_x;
     int    z_mode;
     int    risk_mode;
+    double delta_max_override;
+    double last_kkt_nu;
+    double last_kkt_residual;
+    /* Architectural ablation controls (defaults: all enabled, core_weight_override < 0 -> 9000.0) */
+    int    enable_apf;
+    int    enable_homotopy;
+    int    enable_fov;
+    int    enable_prob_penalty;
+    int    enable_dist_penalty;
+    double core_weight_override;
+    /* Hard-Feasibility Augmented Lagrangian & Post-SMC Gate controls */
+    int    enable_al;
+    int    enable_feas_gate;
+    int    psf_horizon_steps; /* 0: legacy gate, >0: Predictive Safety Filter short horizon (e.g. 3, 5, 10) */
+    double al_lambda[CCMPC_HORIZON][CCMPC_K_SLOTS];
+    double al_rho;
+    int    has_al_lambda;
+    /* Per-step hard-feasibility diagnostics */
+    double last_max_indiv_cc_res;
+    double last_agg_risk_viol;
+    double last_budget_viol;
+    int    last_fallback_active;
+    /* Detailed stage-by-stage gate diagnostics */
+    double diag_pre_gate_cv;
+    double diag_post_smc_cv;
+    double diag_post_fb_cv;
+    double diag_final_cv;
+    double diag_pre_gate_sump;
+    double diag_post_smc_sump;
+    double diag_final_sump;
+    int    diag_gate_action; /* 0:pass_smc, 1:reject_smc, 2:fb_feas, 3:fb_infeas */
+    /* Phase-1 per-step & direct-allocation diagnostics */
+    double diag_step_viol_smc[CCMPC_HORIZON];
+    double diag_step_viol_nmpc[CCMPC_HORIZON];
+    int    diag_direct_feas_smc;
+    int    diag_direct_feas_nmpc;
+    int    diag_direct_feas_smc_tn;
+    int    diag_direct_feas_nmpc_tn;
+    double diag_sigma_rel_diff_max;
     unsigned char track_dyn[CCMPC_MAX_TRACKS];
 } CcmpcNmpcState;
 
+typedef struct {
+    /* 0:tracking, 1:core, 2:prob, 3:dist, 4:fov, 5:control */
+    double cost[6];
+    double grad_norm_raw[6];
+    double grad_norm_scaled[6];
+    double total_cost;
+    double total_grad_norm_raw;
+    double total_grad_norm_scaled;
+} CcmpcCostDiag;
+
 void joint_nmpc_init(CcmpcNmpcState *st);
+
+void joint_nmpc_diagnose_components(
+    const CcmpcNmpcState *st,
+    const double goal_state[7],
+    const CcmpcHorizonContext *hctx,
+    const double x_hat[CCMPC_NX],
+    const double U_in[CCMPC_HORIZON][CCMPC_NU],
+    int risk_mode,
+    CcmpcCostDiag *diag_out,
+    double delta_out[CCMPC_HORIZON][CCMPC_K_SLOTS]
+);
+
+void joint_nmpc_compare_kkt_solvers(
+    const double *pi_arr,
+    const double *dw_arr,
+    const double *sw_arr,
+    int n_act,
+    double d_min,
+    double d_max,
+    double eps_cap,
+    double *max_delta_diff_out,
+    double *obj_gap_out,
+    double *kkt_res_newton_out,
+    double *kkt_res_bisect_out,
+    double *primal_feas_newton_out,
+    double *time_newton_us_out,
+    double *time_bisect_us_out
+);
 
 void joint_nmpc_build_seed_states(
     const CcmpcNmpcState *st,

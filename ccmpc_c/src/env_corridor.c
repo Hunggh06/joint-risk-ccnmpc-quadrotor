@@ -40,6 +40,36 @@ static const int OBS_IS_DYNAMIC_DATA[CCMPC_N_OBS] = {
 };
 
 static int g_env_scenario = CCMPC_SCENARIO_STANDARD;
+static int g_obs_motion_profile = 0;
+
+void env_set_obs_motion_profile(int profile_id) {
+    g_obs_motion_profile = (profile_id == 1) ? 1 : 0;
+}
+
+int env_get_obs_motion_profile(void) {
+    return g_obs_motion_profile;
+}
+
+static double obs_wave(double phase_rad) {
+    if (g_obs_motion_profile == 0) {
+        return sin(phase_rad);
+    }
+    /* Non-sinusoidal out-of-model profile: asymmetric trapezoidal stop-and-go piecewise-linear wave
+       with sharp velocity corners and asymmetric dwell plateaus (bounds [-1, +1]) */
+    {
+        double cyc = phase_rad / (2.0 * CCMPC_PI);
+        double u = cyc - floor(cyc);
+        if (u < 0.20) {
+            return -1.0;
+        } else if (u < 0.55) {
+            return -1.0 + 2.0 * ((u - 0.20) / 0.35);
+        } else if (u < 0.70) {
+            return 1.0;
+        } else {
+            return 1.0 - 2.0 * ((u - 0.70) / 0.30);
+        }
+    }
+}
 
 void env_set_scenario(int scenario_id) {
     g_env_scenario = (scenario_id == CCMPC_SCENARIO_NARROW)
@@ -122,33 +152,33 @@ void env_get_obs_pos_true(double t, double obs_pos[CCMPC_N_OBS][3]) {
         obs_pos[0][0]  = -0.96; obs_pos[0][1]  =  1.95; obs_pos[0][2]  = 1.25;
         obs_pos[1][0]  =  0.96; obs_pos[1][1]  =  1.95; obs_pos[1][2]  = 1.25;
         obs_pos[2][0]  = -0.92; obs_pos[2][1]  =  3.45; obs_pos[2][2]  = 1.25;
-        obs_pos[3][0]  = -0.04 + 0.45 * sin(2.0 * CCMPC_PI * 0.26 * t + 45.0 * deg2rad);
+        obs_pos[3][0]  = -0.04 + 0.45 * obs_wave(2.0 * CCMPC_PI * 0.26 * t + 45.0 * deg2rad);
         obs_pos[3][1]  =  4.15; obs_pos[3][2]  =  1.20;
-        obs_pos[4][0]  =  0.15 + 0.60 * sin(2.0 * CCMPC_PI * 0.28 * t);
+        obs_pos[4][0]  =  0.15 + 0.60 * obs_wave(2.0 * CCMPC_PI * 0.28 * t);
         obs_pos[4][1]  =  5.50; obs_pos[4][2]  =  1.20;
         obs_pos[5][0]  = -0.94; obs_pos[5][1]  =  6.45;
-        obs_pos[5][2]  =  1.25 + 0.44 * sin(2.0 * CCMPC_PI * 0.35 * t);
+        obs_pos[5][2]  =  1.25 + 0.44 * obs_wave(2.0 * CCMPC_PI * 0.35 * t);
         obs_pos[6][0]  =  0.88; obs_pos[6][1]  =  7.55;
-        obs_pos[6][2]  =  1.25 + 0.42 * sin(2.0 * CCMPC_PI * 0.34 * t + 120.0 * deg2rad);
-        obs_pos[7][0]  =  0.04 + 0.48 * sin(2.0 * CCMPC_PI * 0.30 * t + 180.0 * deg2rad);
+        obs_pos[6][2]  =  1.25 + 0.42 * obs_wave(2.0 * CCMPC_PI * 0.34 * t + 120.0 * deg2rad);
+        obs_pos[7][0]  =  0.04 + 0.48 * obs_wave(2.0 * CCMPC_PI * 0.30 * t + 180.0 * deg2rad);
         obs_pos[7][1]  =  8.25; obs_pos[7][2]  =  1.20;
         obs_pos[8][0]  = -0.95; obs_pos[8][1]  =  9.70; obs_pos[8][2]  = 1.25;
         obs_pos[9][0]  =  0.95; obs_pos[9][1]  =  9.70; obs_pos[9][2]  = 1.25;
         obs_pos[10][0] =  0.00; obs_pos[10][1] = 10.90;
-        obs_pos[10][2] =  1.25 + 0.45 * sin(2.0 * CCMPC_PI * 0.38 * t);
+        obs_pos[10][2] =  1.25 + 0.45 * obs_wave(2.0 * CCMPC_PI * 0.38 * t);
         obs_pos[11][0] =  0.00; obs_pos[11][1] = 12.30; obs_pos[11][2] = 1.25;
         obs_pos[12][0] = -0.88; obs_pos[12][1] = 13.75;
-        obs_pos[12][2] =  1.25 + 0.42 * sin(2.0 * CCMPC_PI * 0.36 * t + 60.0 * deg2rad);
+        obs_pos[12][2] =  1.25 + 0.42 * obs_wave(2.0 * CCMPC_PI * 0.36 * t + 60.0 * deg2rad);
         obs_pos[13][0] =  0.88; obs_pos[13][1] = 13.75;
-        obs_pos[13][2] =  1.25 + 0.42 * sin(2.0 * CCMPC_PI * 0.36 * t + 240.0 * deg2rad);
-        obs_pos[14][0] = -0.15 + 0.60 * sin(2.0 * CCMPC_PI * 0.30 * t + 90.0 * deg2rad);
+        obs_pos[13][2] =  1.25 + 0.42 * obs_wave(2.0 * CCMPC_PI * 0.36 * t + 240.0 * deg2rad);
+        obs_pos[14][0] = -0.15 + 0.60 * obs_wave(2.0 * CCMPC_PI * 0.30 * t + 90.0 * deg2rad);
         obs_pos[14][1] = 15.10; obs_pos[14][2] =  1.20;
         obs_pos[15][0] = -0.88; obs_pos[15][1] = 16.40;
-        obs_pos[15][2] =  1.25 + 0.40 * sin(2.0 * CCMPC_PI * 0.33 * t + 90.0 * deg2rad);
-        obs_pos[16][0] = -0.02 + 0.50 * sin(2.0 * CCMPC_PI * 0.29 * t + 210.0 * deg2rad);
+        obs_pos[15][2] =  1.25 + 0.40 * obs_wave(2.0 * CCMPC_PI * 0.33 * t + 90.0 * deg2rad);
+        obs_pos[16][0] = -0.02 + 0.50 * obs_wave(2.0 * CCMPC_PI * 0.29 * t + 210.0 * deg2rad);
         obs_pos[16][1] = 17.10; obs_pos[16][2] =  1.20;
         obs_pos[17][0] =  0.40; obs_pos[17][1] = 18.45;
-        obs_pos[17][2] =  1.25 + 0.44 * sin(2.0 * CCMPC_PI * 0.40 * t);
+        obs_pos[17][2] =  1.25 + 0.44 * obs_wave(2.0 * CCMPC_PI * 0.40 * t);
         obs_pos[18][0] = -0.95; obs_pos[18][1] = 19.95; obs_pos[18][2] = 1.25;
         obs_pos[19][0] =  0.95; obs_pos[19][1] = 19.95; obs_pos[19][2] = 1.25;
         return;
