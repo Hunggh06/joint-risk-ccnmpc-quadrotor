@@ -24,8 +24,9 @@ env/
 .mypy_cache/
 .ruff_cache/
 
-# Temporary test outputs
-ccmpc_c/outputs/_test_*
+# Runtime outputs (published research data is preserved separately under benchmarks/published_v1.0.0/)
+ccmpc_c/outputs/*
+!ccmpc_c/outputs/.gitkeep
 *.tmp
 *.log
 .DS_Store

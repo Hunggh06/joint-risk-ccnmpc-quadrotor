@@ -1,10 +1,11 @@
-"""Isolated ctypes bridge to ccmpc_controller.dll with ABI sync across M1-M3."""
+"""Isolated ctypes bridge to C controller shared library across Windows, Linux, and macOS."""
 from __future__ import annotations
 
 import _ctypes
 import ctypes
 import gc
 import importlib.util
+import os
 import re
 import shutil
 import tempfile
@@ -14,7 +15,7 @@ from typing import Any
 import numpy as np
 
 from .oracles import K_SLOTS, N_CLR, N_OBS, NX
-from .paths import BUILD_DIR, INCLUDE_DIR, SCRIPTS_DIR, ensure_project_root_on_sys_path
+from .paths import BUILD_DIR, INCLUDE_DIR, SCRIPTS_DIR, ensure_project_root_on_sys_path, resolve_shared_lib
 
 
 def _import_view_module():
@@ -101,16 +102,15 @@ def _c_double_ptr(arr: np.ndarray | None):
 
 
 class CcmpcDll:
-    """Isolated ctypes wrapper copying ccmpc_controller.dll into a temp dir.
+    """Isolated ctypes wrapper copying the compiled shared library into a temp dir.
 
-    Prevents Windows file-locking on ccmpc_c/build/ccmpc_controller.dll and
-    calls _ctypes.FreeLibrary on close.
+    Prevents Windows file-locking on the build artifact and unloads cleanly on close.
     """
 
     def __init__(self, dll_path: Path | None = None):
-        src_dll = dll_path or (BUILD_DIR / "ccmpc_controller.dll")
+        src_dll = dll_path or resolve_shared_lib(BUILD_DIR)
         if not src_dll.exists():
-            raise FileNotFoundError(f"Missing DLL: {src_dll}")
+            raise FileNotFoundError(f"Missing shared library: {src_dll}")
         self.source_dll = src_dll
         self.contract = detect_ccmpc_api_contract()
         self.step_arity: int = int(self.contract["step_arity"])
@@ -184,10 +184,11 @@ class CcmpcDll:
             handle = self._handle
             self.lib = None
             gc.collect()
-            try:
-                _ctypes.FreeLibrary(handle)
-            except OSError:
-                pass
+            if os.name == "nt" and hasattr(_ctypes, "FreeLibrary"):
+                try:
+                    _ctypes.FreeLibrary(handle)
+                except OSError:
+                    pass
         if self._temp_dir is not None:
             try:
                 self._temp_dir.cleanup()

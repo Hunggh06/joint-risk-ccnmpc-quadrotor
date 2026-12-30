@@ -2698,7 +2698,6 @@ void joint_nmpc_step(
         if (risk_mode == CCMPC_RISK_MODE_IRA) {
             int ira_it, idx_a, n_tight;
             double surplus, add_each, sum_d;
-            double p_ira[CCMPC_HORIZON * CCMPC_K_SLOTS];
             int is_tight[CCMPC_HORIZON * CCMPC_K_SLOTS];
             for (ira_it = 0; ira_it < 3; ++ira_it) {
                 run_spg_opt(
@@ -2716,7 +2715,6 @@ void joint_nmpc_step(
                     compute_whitened_dist(X[ak + 1], hctx->slot_pred[as][ak + 1], hctx->slot_s_mat[as], y_a, &dw_a);
                     z_a = (dw_a - 1.0) / hctx->slot_sigma_w[ak + 1][as];
                     pi = (z_a <= 6.5) ? (0.5 * fast_erfc(z_a * inv_sqrt2)) : 0.0;
-                    p_ira[idx_a] = pi;
                     dk = delta_alloc[ak][as];
                     if (pi >= 0.85 * dk && dk < d_max - 1.0e-9) {
                         is_tight[idx_a] = 1;

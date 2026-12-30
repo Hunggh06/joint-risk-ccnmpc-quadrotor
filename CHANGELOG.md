@@ -2,6 +2,22 @@
 
 All notable changes to **Joint-Risk CC-NMPC for Quadrotors** are documented in this file.
 
+## [v1.0.1] - 2026-12-30
+
+### Reproducibility & Portability Patch (`v1.0.1`, algorithm & data frozen)
+
+#### Cross-Platform Linux / macOS / Windows Portability
+- Removed all hardcoded `.dll`, `.exe`, `cmd.exe`, `build.bat`, and Windows-only `_ctypes.FreeLibrary` assumptions from `ccmpc_c/scripts/view_c_mujoco_3d.py`, `run_monte_carlo_c_mujoco.py`, `run_smc_ablation_test.py`, and the entire `ccmpc_c/tests/e2e/` suite (`helpers/paths.py`, `c_bridge.py`, `cli_runner.py`, `test_t1..t4`, `test_v100_regression.py`).
+- Added POSIX shell launchers (`ccmpc_c/run_c_sim.sh`, `run_c_mujoco_3d.sh`, `run_c_mujoco_3d_optimized.sh`, `run_c_mujoco_3d_uniform.sh`) with LF enforcement via `.gitattributes`.
+- Unified `Makefile` and `CMakeLists.txt` (`CMAKE_C_EXTENSIONS OFF`, flat `build/` output across multi-config generators, `make clean` restricted to `rm -rf build` so research data is never deleted).
+- Removed unused variable `p_ira` in `ccmpc_c/src/joint_nmpc.c` (zero GCC `-Wall -Wextra` warnings on C99).
+
+#### Reproducibility & Statistical Transparency
+- Separated immutable published `v1.0.0` datasets into `benchmarks/published_v1.0.0/` with `SHA256SUMS`, `manifest.json`, and automated SHA-256 verification in `test_v100_regression.py`; kept `ccmpc_c/outputs/` strictly for new runtime runs.
+- Added `requirements-lock.txt` pinned from the exact original Windows benchmark environment (`Python 3.12.12`, `MuJoCo 3.10.0`, `NumPy 2.5.1`, `SciPy 1.18.0`, `MATLAB R2025a lcc64`).
+- Added GitHub Actions CI (`.github/workflows/ci.yml`) testing Ubuntu (`Makefile -Werror`, `CMake`, `sha256sum -c`, `pytest`) and Windows (`CMake`, `build.bat`, `pytest`).
+- Updated `README.md`, `TECHNICAL_REPORT.md`, and 300-DPI figures to: (i) specify paired `t_reach` `-2.35 s` over the `n = 92` mutually finite-arrival pairs (`n = 90` collision-free pairs: `-2.27 s`), (ii) distinguish **Mean Episode P99** vs. **Global Tick P99** and **Solver + PSF Time** vs. **End-to-End Controller Time**, (iii) document the Seed 500 tick-by-tick cross-platform IEEE-754 determinism audit, and (iv) remove internal ablation narratives from public documentation.
+
 ## [v1.0.0] - 2026-12-30
 
 ### Research Release — Real-Time Joint Risk CC-NMPC (`v1.0.0`)

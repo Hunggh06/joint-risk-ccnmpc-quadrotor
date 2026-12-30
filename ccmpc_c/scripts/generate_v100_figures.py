@@ -1,11 +1,12 @@
-"""Generate publication-quality 300-DPI figures for Research Release v1.0.0.
+"""Generate publication-quality 300-DPI figures for Research Release v1.0.1.
 
-All plots are produced strictly from curated v1.0.0 benchmark & trajectory CSVs
-under `ccmpc_c/outputs/` with zero fabricated values.
+All plots are produced strictly from curated published benchmark & trajectory CSVs
+under `benchmarks/published_v1.0.0/` with zero fabricated values.
 """
 
 from __future__ import annotations
 
+import argparse
 import math
 from pathlib import Path
 
@@ -16,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OUT_DIR = REPO_ROOT / "ccmpc_c" / "outputs"
+OUT_DIR = REPO_ROOT / "benchmarks" / "published_v1.0.0"
 FIG_DIR = REPO_ROOT / "assets" / "readme"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -174,7 +175,7 @@ def make_statistical_benchmarks() -> None:
     ax.set_title("(b) Pre-Registered N=110: PSF Infeasibility Rate")
     ax.set_ylim(-0.3, 7.6)
     ax.text(1.02, 7.25,
-            "4.2× lower INFEAS\n(Wilcoxon p = 9.29e-19)\nt_reach: 45.85 vs 48.07 s\n(Wilcoxon p = 1.10e-4)",
+            "4.2× lower INFEAS\n(Wilcoxon p = 9.29e-19)\nt_reach: -2.35 s (paired n=92)\n(Wilcoxon p = 1.10e-4)",
             ha="center", va="top", fontsize=8.3,
             bbox={"boxstyle": "round,pad=0.35", "facecolor": "#f8fafc", "edgecolor": "#cbd5e1"})
 
@@ -203,7 +204,7 @@ def make_statistical_benchmarks() -> None:
     ax = axes[1, 1]
     o1w = df_1w[df_1w["mode"] == "optimized"]
     u1w = df_1w[df_1w["mode"] == "uniform"]
-    metrics = ["Mean Solve", "P99 Solve", "Max Solve"]
+    metrics = ["Mean Solver", "Mean Ep. P99", "Max Solver"]
     ov = [o1w["solve_mean_ms"].mean(), o1w["solve_p99_ms"].mean(), o1w["solve_max_ms"].max()]
     uv = [u1w["solve_mean_ms"].mean(), u1w["solve_p99_ms"].mean(), u1w["solve_max_ms"].max()]
     x4 = np.arange(len(metrics))
@@ -215,8 +216,8 @@ def make_statistical_benchmarks() -> None:
     for b, v in zip(b2, uv):
         ax.text(b.get_x() + b.get_width()/2, v + 1.5, f"{v:.1f}", ha="center", fontsize=8.5, fontweight="bold")
     ax.set_xticks(x4); ax.set_xticklabels(metrics, fontsize=9)
-    ax.set_ylim(0, 76); ax.set_ylabel("Solve Time [ms]")
-    ax.set_title("(d) Single-Worker Real-Time Timing (Subset 400–409, 11,010 ticks)")
+    ax.set_ylim(0, 76); ax.set_ylabel("Solver + PSF Time [ms]")
+    ax.set_title("(d) Single-Worker Timing (Subset 400–409, 11,010 ticks)")
     ax.legend(loc="upper left", fontsize=8.3)
 
     fig.suptitle(
@@ -289,6 +290,10 @@ def make_safety_profile() -> None:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Regenerate 300-DPI figures from published CSVs")
+    parser.add_argument("--data-dir", type=str, default=str(OUT_DIR), help="Directory containing published CSVs")
+    args = parser.parse_args()
+    OUT_DIR = Path(args.data_dir)
     make_traj_3d_comparison()
     make_statistical_benchmarks()
     make_safety_profile()

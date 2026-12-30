@@ -26,20 +26,13 @@ SCRIPT_DIR = REPO_ROOT / "ccmpc_c" / "scripts"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from view_c_mujoco_3d import CcmpcStepOutput, N_OBS, load_c_controller
+from view_c_mujoco_3d import CcmpcStepOutput, N_OBS, load_c_controller, resolve_c_controller_library
 
 
 class TestV100FrozenRegression(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        build_dir = REPO_ROOT / "ccmpc_c" / "build"
-        candidates = (
-            build_dir / "ccmpc_controller.dll",
-            build_dir / "libccmpc_controller.so",
-            build_dir / "ccmpc_controller.so",
-            build_dir / "libccmpc_controller.dylib",
-        )
-        dll_path = next((p for p in candidates if p.exists()), candidates[0])
+        dll_path = resolve_c_controller_library(REPO_ROOT / "ccmpc_c" / "build")
         cls.lib = load_c_controller(dll_path)
         cls.lib.ccmpc_set_scenario.argtypes = [ctypes.c_int]
         cls.lib.ccmpc_set_delta_max.argtypes = [ctypes.c_void_p, ctypes.c_double]
@@ -169,6 +162,39 @@ class TestV100FrozenRegression(unittest.TestCase):
         plant.apply_control_and_step(np.zeros(4), n_substeps=25, time_s=0.0)
         v1 = float(np.asarray(plant.get_state_13()).ravel()[3])
         self.assertAlmostEqual(v1 - v0, 0.10, delta=0.015)
+
+    def test_05_published_csv_checksums_and_manifest(self) -> None:
+        """All published v1.0.0 CSV files must match SHA256SUMS and manifest.json bit-for-bit."""
+        import hashlib
+        import json
+
+        pub_dir = REPO_ROOT / "benchmarks" / "published_v1.0.0"
+        manifest_path = pub_dir / "manifest.json"
+        sha_path = pub_dir / "SHA256SUMS"
+        self.assertTrue(manifest_path.exists(), f"Missing {manifest_path}")
+        self.assertTrue(sha_path.exists(), f"Missing {sha_path}")
+
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        sha_lines = [
+            line.strip() for line in sha_path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")
+        ]
+        sha_map: dict[str, str] = {}
+        for line in sha_lines:
+            digest, fname = line.split(None, 1)
+            sha_map[fname.lstrip("*").strip()] = digest.strip()
+
+        self.assertEqual(len(manifest["datasets"]), 7)
+        self.assertEqual(len(sha_map), 7)
+        for entry in manifest["datasets"]:
+            fname = entry["filename"]
+            fpath = pub_dir / fname
+            self.assertTrue(fpath.exists(), f"Missing published CSV: {fpath}")
+            raw = fpath.read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
+            self.assertEqual(len(raw), int(entry["size_bytes"]), f"Byte size mismatch for {fname}")
+            self.assertEqual(digest, entry["sha256"], f"Manifest SHA-256 mismatch for {fname}")
+            self.assertEqual(digest, sha_map.get(fname), f"SHA256SUMS mismatch for {fname}")
 
 
 if __name__ == "__main__":

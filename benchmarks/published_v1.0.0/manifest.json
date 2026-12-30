@@ -1,0 +1,85 @@
+{
+  "release_dataset_version": "v1.0.0",
+  "patch_audit_version": "v1.0.1",
+  "algorithm_source_commit": "89b7ef6b0303a560a233da08c4222e8cb683da8e",
+  "release_tag_v1_0_0_commit": "2cf60a0bcb995b0f93027c41fdad681f5857d102",
+  "frozen_architecture": "A7 (--no-dist --no-homotopy) + Rockafellar-Wets Inequality AL-NMPC + Exact Closed-Form KKT + Predictive Safety Filter (H_sf = 0.15 s, Stage-4 Emergency Safety Fallback) + Online 4-State Harmonic EKF + 6-DOF Quaternion SMC",
+  "generation_environment": {
+    "os": "Windows-11-10.0.26100-SP0",
+    "architecture": "AMD64 (Intel64 Family 6 Model 183 Stepping 1, GenuineIntel)",
+    "python": "3.12.12 [MSC v.1944 64 bit (AMD64)]",
+    "c_compiler": "MATLAB R2025a bundled lcc64 (Logiciels/Informatique lcc-win32 version 3.8, Jul 11 2017)",
+    "c_compiler_flags": "-c -nodeclspec -Zp8 -dll -DNDEBUG -noregistrylookup",
+    "c_math_library": "Windows MSVCRT libm (x64)",
+    "mujoco": "3.10.0",
+    "numpy": "2.5.1",
+    "scipy": "1.18.0",
+    "pandas": "3.0.5",
+    "matplotlib": "3.11.1",
+    "do_mpc": "5.1.1",
+    "casadi": "3.7.2",
+    "lockfile": "requirements-lock.txt"
+  },
+  "determinism_notes": {
+    "same_platform_determinism": "Bit-for-bit identical across repeated runs and between --workers 1 and --workers 8 within any fixed (OS, C compiler + flags, libm, MuJoCo version) environment.",
+    "cross_platform_sensitivity": "Across different C compilers/math libraries (e.g., Windows MATLAB lcc64/MSVCRT vs Linux GCC -O3/glibc) or MuJoCo versions (3.10.0 vs 3.17.0), a 1-ULP IEEE-754 rounding difference (2.22e-16 in slot_sigma_w at tick k=0) is amplified at non-smooth SPG/AL/PSF switching thresholds in chaotic multi-obstacle corridors, yielding trajectory-level divergence on borderline seeds (such as Seed 500) without altering the underlying algorithm."
+  },
+  "datasets": [
+    {
+      "filename": "final_10seeds_400_409_1worker_harmonic_al_psf015.csv",
+      "description": "Uncontended single-worker real-time timing benchmark (N=10 subset: seeds 400-409, workers=1)",
+      "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 10 --start-seed 400 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model harmonic --workers 1 --csv ccmpc_c/outputs/final_10seeds_400_409_1worker_harmonic_al_psf015.csv",
+      "data_rows": 20,
+      "size_bytes": 9344,
+      "sha256": "f1c25e7dcd5ea8bf6a12a43759c4030237b6b95127ed97f86561ca66c49c390d"
+    },
+    {
+      "filename": "final_50seeds_400_449_harmonic_al_psf015.csv",
+      "description": "Pilot unseen evaluation (N=50 seeds: 400-449, 8 workers; pooled with 500-609 for N=160 exploratory analysis)",
+      "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 50 --start-seed 400 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model harmonic --workers 8 --csv ccmpc_c/outputs/final_50seeds_400_449_harmonic_al_psf015.csv",
+      "data_rows": 100,
+      "size_bytes": 44823,
+      "sha256": "525d301c5d2a42fe0b7d79af19b082154d8b5fbf2c996cbdcac1ef44c6b054cb"
+    },
+    {
+      "filename": "gen_nonsin_20seeds_650_669_cv.csv",
+      "description": "Out-of-model non-sinusoidal trapezoidal stop-and-go baseline with Constant-Velocity KF (N=20 seeds: 650-669)",
+      "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 20 --start-seed 650 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model cv --obs-motion nonsin --workers 8 --csv ccmpc_c/outputs/gen_nonsin_20seeds_650_669_cv.csv",
+      "data_rows": 40,
+      "size_bytes": 19629,
+      "sha256": "4ca402cbb9f52a18c45a01682cfaabf643b1aede88f820520d1985c7e8915574"
+    },
+    {
+      "filename": "gen_nonsin_20seeds_650_669_harmonic.csv",
+      "description": "Out-of-model non-sinusoidal trapezoidal stop-and-go generalization with Online Harmonic EKF (N=20 seeds: 650-669)",
+      "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 20 --start-seed 650 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model harmonic --obs-motion nonsin --workers 8 --csv ccmpc_c/outputs/gen_nonsin_20seeds_650_669_harmonic.csv",
+      "data_rows": 40,
+      "size_bytes": 18568,
+      "sha256": "ed6e1137c1048ef7ea12a9059db6fc21157e0f6775d4020c4645fb28a2a434a9"
+    },
+    {
+      "filename": "prereg_110seeds_500_609_harmonic_al_psf015.csv",
+      "description": "Pre-registered independent unseen verification (N=110 seeds: 500-609, 8 workers)",
+      "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 110 --start-seed 500 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model harmonic --workers 8 --csv ccmpc_c/outputs/prereg_110seeds_500_609_harmonic_al_psf015.csv",
+      "data_rows": 220,
+      "size_bytes": 97903,
+      "sha256": "f225cdc70711fabaac29489577badf57c6951d03115f24ba18c159f66f293d4a"
+    },
+    {
+      "filename": "v100_traj_seed402_opt.csv",
+      "description": "Per-tick 3D closed-loop trajectory telemetry on Seed 402 (OPTIMIZED, 1101 ticks)",
+      "command": "Generated via frozen v1.0.0 MuJoCo closed-loop runner on Seed 402 (mode=optimized, narrow dense corridor)",
+      "data_rows": 1101,
+      "size_bytes": 189519,
+      "sha256": "56bdf2803efc802290520d6c263798000fc5cb5a048d10314982cb3e43113e61"
+    },
+    {
+      "filename": "v100_traj_seed402_uni.csv",
+      "description": "Per-tick 3D closed-loop trajectory telemetry on Seed 402 (UNIFORM, 1101 ticks)",
+      "command": "Generated via frozen v1.0.0 MuJoCo closed-loop runner on Seed 402 (mode=uniform, narrow dense corridor)",
+      "data_rows": 1101,
+      "size_bytes": 189631,
+      "sha256": "32b704ad7241036bfbf00ab2d3a4b33a36e11cf088cf4c5d17db691591c04548"
+    }
+  ]
+}

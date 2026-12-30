@@ -1,12 +1,22 @@
-"""Subprocess runners for build.bat, Pure-C executables, .bat launchers, and MuJoCo bridge."""
+"""Cross-platform subprocess runners for C build, Pure-C executables, launchers, and MuJoCo bridge."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
-from .paths import BUILD_DIR, C_ROOT, OUTPUTS_DIR, PROJECT_ROOT, SCRIPTS_DIR, VENV_PYTHON
+from .paths import (
+    BUILD_DIR,
+    C_ROOT,
+    OUTPUTS_DIR,
+    PROJECT_ROOT,
+    SCRIPTS_DIR,
+    VENV_PYTHON,
+    resolve_launcher_script,
+    resolve_sim_exe,
+)
 
 
 @dataclass
@@ -60,9 +70,16 @@ def _run_subprocess(
 
 
 def run_build_bat(timeout_s: float = 120.0) -> CliResult:
-    """Execute ccmpc_c/build.bat cleanly in a subprocess."""
-    cmd = ["cmd.exe", "/c", "build.bat"]
-    return _run_subprocess(cmd, cwd=C_ROOT, timeout_s=timeout_s)
+    """Build all Pure-C targets using build.bat on Windows or make/cmake on POSIX."""
+    if os.name == "nt":
+        cmd = ["cmd.exe", "/c", "build.bat"]
+        return _run_subprocess(cmd, cwd=C_ROOT, timeout_s=timeout_s)
+    if shutil.which("make"):
+        return _run_subprocess(["make", "-j2"], cwd=C_ROOT, timeout_s=timeout_s)
+    cfg_res = _run_subprocess(["cmake", "-B", "build", "-DCMAKE_BUILD_TYPE=Release"], cwd=C_ROOT, timeout_s=timeout_s)
+    if cfg_res.returncode != 0:
+        return cfg_res
+    return _run_subprocess(["cmake", "--build", "build", "--config", "Release"], cwd=C_ROOT, timeout_s=timeout_s)
 
 
 def run_pure_c_sim(
@@ -74,7 +91,7 @@ def run_pure_c_sim(
     timeout_s: float = 90.0,
 ) -> CliResult:
     """Execute a compiled Pure-C simulator binary inside BUILD_DIR."""
-    exe_path = BUILD_DIR / exe_name
+    exe_path = resolve_sim_exe(exe_name, BUILD_DIR)
     if not exe_path.exists():
         raise FileNotFoundError(f"Executable not found: {exe_path}")
     cmd = [str(exe_path)]
@@ -92,11 +109,14 @@ def run_pure_c_sim(
 
 
 def run_c_sim_bat(args: list[str] | None = None, timeout_s: float = 120.0) -> CliResult:
-    """Execute ccmpc_c/run_c_sim.bat with given arguments."""
-    bat_path = C_ROOT / "run_c_sim.bat"
-    if not bat_path.exists():
-        raise FileNotFoundError(f"Batch script not found: {bat_path}")
-    cmd = ["cmd.exe", "/c", "run_c_sim.bat", *(args or [])]
+    """Execute run_c_sim.bat (Windows) or run_c_sim.sh (POSIX) with given arguments."""
+    script_path = resolve_launcher_script("run_c_sim", C_ROOT)
+    if not script_path.exists():
+        raise FileNotFoundError(f"Launcher script not found: {script_path}")
+    if os.name == "nt":
+        cmd = ["cmd.exe", "/c", script_path.name, *(args or [])]
+    else:
+        cmd = ["bash", str(script_path), *(args or [])]
     return _run_subprocess(cmd, cwd=C_ROOT, timeout_s=timeout_s)
 
 
@@ -150,9 +170,20 @@ def run_mujoco_bat(
     args: list[str] | None = None,
     timeout_s: float = 120.0,
 ) -> CliResult:
-    """Execute one of the ccmpc_c/run_c_mujoco_3d*.bat wrappers."""
-    bat_path = C_ROOT / bat_name
-    if not bat_path.exists():
-        raise FileNotFoundError(f"Batch script not found: {bat_path}")
-    cmd = ["cmd.exe", "/c", bat_name, *(args or [])]
-    return _run_subprocess(cmd, cwd=C_ROOT, timeout_s=timeout_s)
+    """Execute run_c_mujoco_3d*.bat (Windows) or run_c_mujoco_3d*.sh (POSIX)."""
+    script_path = resolve_launcher_script(bat_name, C_ROOT)
+    if not script_path.exists():
+        raise FileNotFoundError(f"Launcher script not found: {script_path}")
+    if os.name == "nt":
+        cmd = ["cmd.exe", "/c", script_path.name, *(args or [])]
+    else:
+        cmd = ["bash", str(script_path), *(args or [])]
+    return _run_subprocess(
+        cmd,
+        cwd=C_ROOT,
+        timeout_s=timeout_s,
+        extra_env={
+            "CCMPC_PYTHON": str(VENV_PYTHON),
+            "PYTHONPATH": str(PROJECT_ROOT),
+        },
+    )

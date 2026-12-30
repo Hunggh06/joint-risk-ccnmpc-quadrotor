@@ -21,12 +21,12 @@ else:
 @unittest.skipUnless(paths.tier_enabled("t4"), "T4 disabled by CCMPC_E2E_TIERS")
 class TestT4Scenarios(unittest.TestCase):
     def test_t4_01_pure_c_optimized_full_55s_corridor(self) -> None:
-        exe = paths.BUILD_DIR / "ccmpc_sim_optimized.exe"
+        exe = paths.resolve_sim_exe("ccmpc_sim_optimized")
         self.assertTrue(exe.exists(), f"Missing {exe}")
         before = cli_runner.snapshot_outputs_state()
         with tempfile.TemporaryDirectory() as tmp:
             out_csv = Path(tmp) / "t4_01_c_opt.csv"
-            res = cli_runner.run_pure_c_sim("ccmpc_sim_optimized.exe", "optimized", out_csv)
+            res = cli_runner.run_pure_c_sim("ccmpc_sim_optimized", "optimized", out_csv)
             self.assertEqual(res.returncode, 0, res.stderr)
             data = telemetry.load_csv_telemetry(out_csv)
             errs = telemetry.validate_closed_loop_flight_csv(
@@ -36,12 +36,12 @@ class TestT4Scenarios(unittest.TestCase):
         self.assertEqual(cli_runner.snapshot_outputs_state(), before)
 
     def test_t4_02_pure_c_uniform_full_55s_corridor(self) -> None:
-        exe = paths.BUILD_DIR / "ccmpc_sim_uniform.exe"
+        exe = paths.resolve_sim_exe("ccmpc_sim_uniform")
         self.assertTrue(exe.exists(), f"Missing {exe}")
         before = cli_runner.snapshot_outputs_state()
         with tempfile.TemporaryDirectory() as tmp:
             out_csv = Path(tmp) / "t4_02_c_uni.csv"
-            res = cli_runner.run_pure_c_sim("ccmpc_sim_uniform.exe", "uniform", out_csv)
+            res = cli_runner.run_pure_c_sim("ccmpc_sim_uniform", "uniform", out_csv)
             self.assertEqual(res.returncode, 0, res.stderr)
             data = telemetry.load_csv_telemetry(out_csv)
             errs = telemetry.validate_closed_loop_flight_csv(

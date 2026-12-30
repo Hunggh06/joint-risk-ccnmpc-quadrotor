@@ -715,25 +715,25 @@ class TestT2Boundaries(unittest.TestCase):
     # F7: Build System & Pure-C Simulator
     # ------------------------------------------------------------------
     def test_t2_f7_01_cli_invalid_mode_returns_exit_2_usage(self) -> None:
-        exe = paths.BUILD_DIR / "ccmpc_sim_optimized.exe"
+        exe = paths.resolve_sim_exe("ccmpc_sim_optimized")
         self.assertTrue(exe.exists(), f"Missing {exe}")
-        res = cli_runner.run_pure_c_sim("ccmpc_sim_optimized.exe", mode="invalid_mode")
+        res = cli_runner.run_pure_c_sim("ccmpc_sim_optimized", mode="invalid_mode")
         self.assertEqual(res.returncode, 2)
         self.assertIn("Usage", res.stderr)
 
     def test_t2_f7_02_cli_missing_flag_values_return_exit_2(self) -> None:
-        exe = paths.BUILD_DIR / "ccmpc_sim_optimized.exe"
+        exe = paths.resolve_sim_exe("ccmpc_sim_optimized")
         self.assertTrue(exe.exists(), f"Missing {exe}")
         for arg in ("--out", "--mode"):
-            res = cli_runner.run_pure_c_sim("ccmpc_sim_optimized.exe", extra_args=[arg])
+            res = cli_runner.run_pure_c_sim("ccmpc_sim_optimized", extra_args=[arg])
             self.assertEqual(res.returncode, 2, f"Expected exit 2 for dangling {arg}")
 
     def test_t2_f7_03_uniform_exe_accepts_mode_optimized_override(self) -> None:
-        exe = paths.BUILD_DIR / "ccmpc_sim_uniform.exe"
+        exe = paths.resolve_sim_exe("ccmpc_sim_uniform")
         self.assertTrue(exe.exists(), f"Missing {exe}")
         with tempfile.TemporaryDirectory() as tmp:
             out_csv = Path(tmp) / "override_opt.csv"
-            res = cli_runner.run_pure_c_sim("ccmpc_sim_uniform.exe", mode="optimized", out_csv=out_csv)
+            res = cli_runner.run_pure_c_sim("ccmpc_sim_uniform", mode="optimized", out_csv=out_csv)
             self.assertEqual(res.returncode, 0, res.stderr)
             data = telemetry.load_csv_telemetry(out_csv)
             self.assertEqual(telemetry.validate_optimized_risk_csv(data), [])
@@ -743,12 +743,12 @@ class TestT2Boundaries(unittest.TestCase):
             )
 
     def test_t2_f7_04_cli_nonexistent_parent_dir_does_not_crash(self) -> None:
-        exe = paths.BUILD_DIR / "ccmpc_sim_optimized.exe"
+        exe = paths.resolve_sim_exe("ccmpc_sim_optimized")
         self.assertTrue(exe.exists(), f"Missing {exe}")
         with tempfile.TemporaryDirectory() as tmp:
             bad_csv = Path(tmp) / "no_such_subdir" / "deep" / "out.csv"
             res = cli_runner.run_pure_c_sim(
-                "ccmpc_sim_optimized.exe",
+                "ccmpc_sim_optimized",
                 mode="optimized",
                 out_csv=bad_csv,
                 create_parent=False,
@@ -758,7 +758,7 @@ class TestT2Boundaries(unittest.TestCase):
             self.assertFalse(bad_csv.exists())
 
     def test_t2_f7_05_run_c_sim_bat_uniform_only(self) -> None:
-        self.assertTrue((paths.BUILD_DIR / "ccmpc_sim_uniform.exe").exists(), "Missing ccmpc_sim_uniform.exe")
+        self.assertTrue(paths.resolve_sim_exe("ccmpc_sim_uniform").exists(), "Missing ccmpc_sim_uniform")
         before = cli_runner.snapshot_outputs_state()
         with tempfile.TemporaryDirectory() as tmp:
             out_csv = Path(tmp) / "bat_uni_only.csv"

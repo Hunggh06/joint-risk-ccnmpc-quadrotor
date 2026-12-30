@@ -308,16 +308,16 @@ class TestT3Combinations(unittest.TestCase):
                 dll.destroy(c_uni)
 
     def test_t3_09_f2_f7_exe_vs_dll_trajectory_parity_5s(self) -> None:
-        exe_opt = paths.BUILD_DIR / "ccmpc_sim_optimized.exe"
-        exe_uni = paths.BUILD_DIR / "ccmpc_sim_uniform.exe"
+        exe_opt = paths.resolve_sim_exe("ccmpc_sim_optimized")
+        exe_uni = paths.resolve_sim_exe("ccmpc_sim_uniform")
         self.assertTrue(exe_opt.exists(), f"Missing {exe_opt}")
         self.assertTrue(exe_uni.exists(), f"Missing {exe_uni}")
 
         with tempfile.TemporaryDirectory() as tmp:
             p_opt = Path(tmp) / "exe_opt.csv"
             p_uni = Path(tmp) / "exe_uni.csv"
-            r1 = cli_runner.run_pure_c_sim("ccmpc_sim_optimized.exe", "optimized", p_opt)
-            r2 = cli_runner.run_pure_c_sim("ccmpc_sim_uniform.exe", "uniform", p_uni)
+            r1 = cli_runner.run_pure_c_sim("ccmpc_sim_optimized", "optimized", p_opt)
+            r2 = cli_runner.run_pure_c_sim("ccmpc_sim_uniform", "uniform", p_uni)
             self.assertEqual(r1.returncode, 0, r1.stderr)
             self.assertEqual(r2.returncode, 0, r2.stderr)
             d_opt = telemetry.load_csv_telemetry(p_opt)
@@ -437,8 +437,8 @@ class TestT3Combinations(unittest.TestCase):
                     dll.destroy(ctrl)
 
     def test_t3_12_f7_f8_bat_runners_csv_schema_and_mode_parity(self) -> None:
-        self.assertTrue((paths.BUILD_DIR / "ccmpc_sim_optimized.exe").exists(), "Missing ccmpc_sim_optimized.exe")
-        self.assertTrue((paths.BUILD_DIR / "ccmpc_sim_uniform.exe").exists(), "Missing ccmpc_sim_uniform.exe")
+        self.assertTrue(paths.resolve_sim_exe("ccmpc_sim_optimized").exists(), "Missing ccmpc_sim_optimized")
+        self.assertTrue(paths.resolve_sim_exe("ccmpc_sim_uniform").exists(), "Missing ccmpc_sim_uniform")
         before = cli_runner.snapshot_outputs_state()
         with tempfile.TemporaryDirectory() as tmp:
             c_opt = Path(tmp) / "c_opt.csv"

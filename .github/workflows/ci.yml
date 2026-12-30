@@ -1,0 +1,105 @@
+name: CI — Pure-C99 & MuJoCo E2E Verification
+
+on:
+  push:
+    branches: [main, "release/**"]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ubuntu-gcc:
+    name: Ubuntu (GCC C99 + Makefile & CMake + Pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install system OpenGL/OSMesa libraries for headless MuJoCo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake libgl1 libosmesa6 libglfw3
+
+      - name: Verify CMake C99 build (zero warnings)
+        run: |
+          cmake -S ccmpc_c -B ccmpc_c/build_cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="-Werror"
+          cmake --build ccmpc_c/build_cmake --config Release -j 2
+          test -f ccmpc_c/build_cmake/libccmpc_controller.so
+          test -x ccmpc_c/build_cmake/ccmpc_sim_optimized
+          test -x ccmpc_c/build_cmake/ccmpc_sim_uniform
+          rm -rf ccmpc_c/build_cmake
+
+      - name: Build Pure-C99 targets via Makefile (zero warnings, -Werror)
+        run: |
+          make -C ccmpc_c clean
+          make -C ccmpc_c -j 2 CFLAGS="-O3 -Wall -Wextra -Werror -std=c99 -Iinclude"
+          test -f ccmpc_c/build/libccmpc_controller.so
+          test -x ccmpc_c/build/ccmpc_sim_optimized
+          test -x ccmpc_c/build/ccmpc_sim_uniform
+          test -x ccmpc_c/build/ccmpc_sim
+
+      - name: Verify published dataset SHA-256 checksums
+        run: |
+          cd benchmarks/published_v1.0.0
+          sha256sum -c SHA256SUMS
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Regression, Oracle & Cross-Platform Portability Tests
+        env:
+          CCMPC_E2E_SKIP_BUILD: "1"
+        run: |
+          pytest ccmpc_c/tests/e2e/test_v100_regression.py ccmpc_c/tests/e2e/test_t0_oracle_self_test.py -v
+          pytest ccmpc_c/tests/e2e/test_t1_features.py ccmpc_c/tests/e2e/test_t2_boundaries.py -v -k "f1_ or f2_ or f3_ or f6_ or f8_ or f7_01 or f7_03_pure or f7_05 or f7_01_cli or f7_02_cli or f7_04_cli"
+
+  windows-build:
+    name: Windows (CMake & build.bat + Pytest)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Verify CMake C99 build on Windows
+        shell: pwsh
+        run: |
+          cmake -S ccmpc_c -B ccmpc_c/build_cmake -DCMAKE_BUILD_TYPE=Release
+          cmake --build ccmpc_c/build_cmake --config Release
+          if (-not (Test-Path "ccmpc_c/build_cmake/ccmpc_controller.dll") -and -not (Test-Path "ccmpc_c/build_cmake/libccmpc_controller.dll")) {
+            throw "CMake did not produce ccmpc_controller DLL in build_cmake/"
+          }
+          Remove-Item -Recurse -Force "ccmpc_c/build_cmake"
+
+      - name: Build Pure-C99 targets via build.bat
+        shell: cmd
+        run: |
+          cd ccmpc_c
+          call build.bat
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Regression, Oracle & Cross-Platform Portability Tests
+        shell: pwsh
+        env:
+          CCMPC_E2E_SKIP_BUILD: "1"
+        run: |
+          pytest ccmpc_c/tests/e2e/test_v100_regression.py ccmpc_c/tests/e2e/test_t0_oracle_self_test.py -v
+          pytest ccmpc_c/tests/e2e/test_t1_features.py ccmpc_c/tests/e2e/test_t2_boundaries.py -v -k "f1_ or f2_ or f3_ or f6_ or f8_ or f7_01 or f7_03_pure or f7_05 or f7_01_cli or f7_02_cli or f7_04_cli"

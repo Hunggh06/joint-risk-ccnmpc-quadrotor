@@ -34,6 +34,7 @@ from simulation.interfaces.desktop.viewer import load_native_mujoco_config
 from view_c_mujoco_3d import (
     N_OBS,
     load_c_controller,
+    resolve_c_controller_library,
     _BranchRunner,
 )
 
@@ -399,19 +400,7 @@ def main() -> int:
         )
 
     build_dir = PROJECT_ROOT / "ccmpc_c" / "build"
-    dll_path = next(
-        (
-            p
-            for p in (
-                build_dir / "ccmpc_controller.dll",
-                build_dir / "libccmpc_controller.so",
-                build_dir / "ccmpc_controller.so",
-                build_dir / "libccmpc_controller.dylib",
-            )
-            if p.exists()
-        ),
-        build_dir / "ccmpc_controller.dll",
-    )
+    dll_path = resolve_c_controller_library(build_dir)
     rows: list[dict[str, float | int | str]] = []
     t0 = time.perf_counter()
     print(

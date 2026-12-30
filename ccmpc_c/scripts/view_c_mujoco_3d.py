@@ -1,4 +1,4 @@
-"""Bridge: C Shared Library (ccmpc_controller.dll) driving MuJoCo 3D Physics & Viewer.
+"""Bridge: C Shared Library (ccmpc_controller) driving MuJoCo 3D Physics & Viewer.
 
 Usage:
   python scripts/view_c_mujoco_3d.py
@@ -64,6 +64,23 @@ class CcmpcStepOutput(ctypes.Structure):
         ("solve_time_ms", ctypes.c_double),
         ("is_safe", ctypes.c_int),
     ]
+
+
+def resolve_c_controller_library(build_dir: pathlib.Path | None = None) -> pathlib.Path:
+    """Resolve compiled C shared library across Windows (.dll), Linux (.so), and macOS (.dylib)."""
+    bdir = build_dir or (C_ROOT / "build")
+    if sys.platform == "win32":
+        names = ("ccmpc_controller.dll", "libccmpc_controller.dll")
+    elif sys.platform == "darwin":
+        names = ("libccmpc_controller.dylib", "ccmpc_controller.dylib", "libccmpc_controller.so", "ccmpc_controller.so")
+    else:
+        names = ("libccmpc_controller.so", "ccmpc_controller.so", "libccmpc_controller.dylib", "ccmpc_controller.dll")
+    for sub in (bdir, bdir / "Release"):
+        for name in names:
+            cand = sub / name
+            if cand.exists():
+                return cand
+    return bdir / names[0]
 
 
 def load_c_controller(dll_path: pathlib.Path) -> ctypes.CDLL:
@@ -799,9 +816,10 @@ def main() -> int:
             f"--duration must be a finite number in [0.0, 3600.0], got {args.duration!r}"
         )
 
-    dll_path = C_ROOT / "build" / "ccmpc_controller.dll"
+    dll_path = resolve_c_controller_library(C_ROOT / "build")
     if not dll_path.exists():
-        raise FileNotFoundError(f"Missing {dll_path}. Run build.bat first.")
+        build_hint = "build.bat" if sys.platform == "win32" else "make (or cmake -B build && cmake --build build)"
+        raise FileNotFoundError(f"Missing shared library {dll_path}. Run `{build_hint}` in ccmpc_c/ first.")
 
     if args.config:
         cfg_path = pathlib.Path(args.config)

@@ -693,25 +693,21 @@ class TestT1Features(unittest.TestCase):
     # ------------------------------------------------------------------
     # F7: Build System & Pure-C Simulator
     # ------------------------------------------------------------------
-    @unittest.skipIf(paths.skip_build_enabled(), "Skipped build.bat via CCMPC_E2E_SKIP_BUILD=1")
+    @unittest.skipIf(paths.skip_build_enabled(), "Skipped build step via CCMPC_E2E_SKIP_BUILD=1")
     def test_t1_f7_01_build_bat_produces_all_targets(self) -> None:
         res = cli_runner.run_build_bat(timeout_s=120.0)
-        self.assertEqual(res.returncode, 0, f"build.bat failed:\n{res.stdout}\n{res.stderr}")
-        for name in (
-            "ccmpc_sim_optimized.exe",
-            "ccmpc_sim_uniform.exe",
-            "ccmpc_sim.exe",
-            "ccmpc_controller.dll",
-        ):
-            self.assertTrue((paths.BUILD_DIR / name).exists(), f"Missing target {name}")
+        self.assertEqual(res.returncode, 0, f"Build failed:\n{res.stdout}\n{res.stderr}")
+        for stem in ("ccmpc_sim_optimized", "ccmpc_sim_uniform", "ccmpc_sim"):
+            self.assertTrue(paths.resolve_sim_exe(stem).exists(), f"Missing target {stem}")
+        self.assertTrue(paths.resolve_shared_lib().exists(), f"Missing shared library {paths.resolve_shared_lib()}")
 
     def test_t1_f7_02_pure_c_optimized_exe_full_flight_csv(self) -> None:
-        exe = paths.BUILD_DIR / "ccmpc_sim_optimized.exe"
+        exe = paths.resolve_sim_exe("ccmpc_sim_optimized")
         self.assertTrue(exe.exists(), f"Missing {exe}")
         before = cli_runner.snapshot_outputs_state()
         with tempfile.TemporaryDirectory() as tmp:
             out_csv = Path(tmp) / "opt.csv"
-            res = cli_runner.run_pure_c_sim("ccmpc_sim_optimized.exe", "optimized", out_csv)
+            res = cli_runner.run_pure_c_sim("ccmpc_sim_optimized", "optimized", out_csv)
             self.assertEqual(res.returncode, 0, res.stderr)
             data = telemetry.load_csv_telemetry(out_csv)
             self.assertEqual(telemetry.validate_optimized_risk_csv(data), [])
@@ -724,12 +720,12 @@ class TestT1Features(unittest.TestCase):
         self.assertEqual(cli_runner.snapshot_outputs_state(), before)
 
     def test_t1_f7_03_pure_c_uniform_exe_full_flight_csv(self) -> None:
-        exe = paths.BUILD_DIR / "ccmpc_sim_uniform.exe"
+        exe = paths.resolve_sim_exe("ccmpc_sim_uniform")
         self.assertTrue(exe.exists(), f"Missing {exe}")
         before = cli_runner.snapshot_outputs_state()
         with tempfile.TemporaryDirectory() as tmp:
             out_csv = Path(tmp) / "uni.csv"
-            res = cli_runner.run_pure_c_sim("ccmpc_sim_uniform.exe", "uniform", out_csv)
+            res = cli_runner.run_pure_c_sim("ccmpc_sim_uniform", "uniform", out_csv)
             self.assertEqual(res.returncode, 0, res.stderr)
             data = telemetry.load_csv_telemetry(out_csv)
             self.assertEqual(telemetry.validate_uniform_risk_csv(data), [])
@@ -742,8 +738,8 @@ class TestT1Features(unittest.TestCase):
         self.assertEqual(cli_runner.snapshot_outputs_state(), before)
 
     def test_t1_f7_04_run_c_sim_bat_runs_both_modes_isolated(self) -> None:
-        self.assertTrue((paths.BUILD_DIR / "ccmpc_sim_optimized.exe").exists(), "Missing ccmpc_sim_optimized.exe")
-        self.assertTrue((paths.BUILD_DIR / "ccmpc_sim_uniform.exe").exists(), "Missing ccmpc_sim_uniform.exe")
+        self.assertTrue(paths.resolve_sim_exe("ccmpc_sim_optimized").exists(), "Missing ccmpc_sim_optimized")
+        self.assertTrue(paths.resolve_sim_exe("ccmpc_sim_uniform").exists(), "Missing ccmpc_sim_uniform")
         before = cli_runner.snapshot_outputs_state()
         with tempfile.TemporaryDirectory() as tmp:
             tmp_opt = Path(tmp) / "bat_opt.csv"
@@ -862,8 +858,8 @@ class TestT1Features(unittest.TestCase):
         self.assertEqual(cli_runner.snapshot_outputs_state(), before)
 
     def test_t1_f8_04_mujoco_bat_wrappers_optimized_and_uniform(self) -> None:
-        opt_bat = paths.C_ROOT / "run_c_mujoco_3d_optimized.bat"
-        uni_bat = paths.C_ROOT / "run_c_mujoco_3d_uniform.bat"
+        opt_bat = paths.resolve_launcher_script("run_c_mujoco_3d_optimized")
+        uni_bat = paths.resolve_launcher_script("run_c_mujoco_3d_uniform")
         self.assertTrue(opt_bat.exists(), f"Missing {opt_bat}")
         self.assertTrue(uni_bat.exists(), f"Missing {uni_bat}")
         before = cli_runner.snapshot_outputs_state()

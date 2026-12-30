@@ -24,7 +24,8 @@ if errorlevel 1 (
 
 :dll_ok
 set "PY="
-if exist "..\.venv\Scripts\python.exe" set "PY=..\.venv\Scripts\python.exe"
+if not "%CCMPC_PYTHON%"=="" if exist "%CCMPC_PYTHON%" set "PY=%CCMPC_PYTHON%"
+if "%PY%"=="" if exist "..\.venv\Scripts\python.exe" set "PY=..\.venv\Scripts\python.exe"
 if "%PY%"=="" if exist ".venv\Scripts\python.exe" set "PY=.venv\Scripts\python.exe"
 if "%PY%"=="" (
     where python >nul 2>nul

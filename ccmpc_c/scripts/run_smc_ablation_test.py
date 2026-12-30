@@ -120,7 +120,8 @@ def main() -> int:
     parser.add_argument("--trace-dir", type=str, default="", help="Optional folder to save per-tick telemetry CSVs")
     args = parser.parse_args()
 
-    dll_path = PROJECT_ROOT / "ccmpc_c" / "build" / "ccmpc_controller.dll"
+    from view_c_mujoco_3d import resolve_c_controller_library
+    dll_path = resolve_c_controller_library(PROJECT_ROOT / "ccmpc_c" / "build")
     cfg_path = PROJECT_ROOT / "config" / "scenarios" / "fov_corridor_20obs_ira_smc.yaml"
     csv_path = PROJECT_ROOT / "ccmpc_c" / "outputs" / "smc_ablation_high_noise.csv"
     trace_dir = pathlib.Path(args.trace_dir) if args.trace_dir else None
