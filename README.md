@@ -2,12 +2,12 @@
 
 # Real-Time Joint Risk CC-NMPC for Quadrotors (`v1.0.0`)
 
-**Pure-C89 Joint Risk Allocation Chance-Constrained NMPC with Inequality Augmented Lagrangian,
+**Pure-C99 (C89-compatible) Joint Risk Allocation Chance-Constrained NMPC with Inequality Augmented Lagrangian,
 Short-Horizon Predictive Safety Filter (`H_sf = 0.15 s`), Online 4-State Harmonic EKF,
 and 6-DOF Quaternion Sliding Mode Control on MuJoCo Crazyflie 2.**
 
 [![Release](https://img.shields.io/badge/release-v1.0.0-blue.svg)](https://github.com/Hunggh06/joint-risk-ccnmpc-quadrotor/releases/tag/v1.0.0)
-[![C89](https://img.shields.io/badge/C-C89%20Zero--Dependency-00599C.svg)](#installation--build)
+[![C99](https://img.shields.io/badge/C-C99%20Zero--Dependency-00599C.svg)](#installation--build)
 [![MuJoCo](https://img.shields.io/badge/physics-MuJoCo%20Crazyflie%202-6f42c1.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -26,9 +26,9 @@ and 6-DOF Quaternion Sliding Mode Control on MuJoCo Crazyflie 2.**
 
 ## Overview
 
-Navigating micro-aerial quadrotors through narrow, cluttered corridors with moving obstacles requires balancing physical safety against progress under tight real-time compute budgets (`20 Hz` / `50 ms`). Fixed uniform risk allocation (`UNIFORM`, $\delta_i = \varepsilon / N_{\text{act}}$) often forces overly conservative margins on constrained maneuvers, causing infeasibility or stalling.
+Navigating micro-aerial quadrotors through narrow, cluttered corridors with moving obstacles requires balancing physical safety against progress under tight real-time compute budgets (`20 Hz` / `50 ms`). Fixed uniform risk allocation (`UNIFORM`, $`\delta_i = \varepsilon / N_{\mathrm{act}}`$) often forces overly conservative margins on constrained maneuvers, causing infeasibility or stalling.
 
-This repository provides a **self-contained, zero-dependency Pure-C89 implementation** (`ccmpc_c/`) bridged to an independent **MuJoCo Crazyflie 2** 6-DOF physics simulator (`simulation/`). The frozen `v1.0.0` research stack combines:
+This repository provides a **self-contained, zero-dependency Pure-C99 (C89-compatible) implementation** (`ccmpc_c/`) bridged to an independent **MuJoCo Crazyflie 2** 6-DOF physics simulator (`simulation/`). The frozen `v1.0.0` research stack combines:
 
 - **Joint Risk Allocation AL-NMPC**: Simultaneously optimizes control inputs $U$ via Spectral Projected Gradient (SPG) with $O(N)$ discrete adjoint RK4 backpropagation and risk allocations $\Delta$ via an exact closed-form strictly-convex KKT solver (`KKT residual <= 5.3e-12`).
 - **Online 4-State Harmonic EKF**: Purely causal per-axis dynamic obstacle filter $[p, v, c, \omega^2]^\top$ requiring no prior oscillation frequency, center, or future ground truth, degrading smoothly to Constant Velocity (CV) on non-oscillatory axes.
@@ -57,8 +57,8 @@ flowchart LR
 
 ### Key Contributions
 
-1. **Zero-Dependency C89 Joint-Risk AL-NMPC Solver**: Compiles cleanly across `gcc`, `clang`, `MSVC`, and MATLAB `lcc64` with sub-`10 ms` single-worker mean solve time (`9.80 ms` mean, `32.60 ms` P99).
-2. **Exact Closed-Form Strictly-Convex KKT Allocation**: Solves the Rockafellar–Wets Inequality Augmented Lagrangian $\delta$-subproblem to machine precision (`KKT_max = 5.28e-12`) under a strictly shared Boole budget $\varepsilon = 0.10$ (`d_max = 0.005` for `OPTIMIZED` vs. $\delta_i = \varepsilon / N_{\text{act}}$ for `UNIFORM`).
+1. **Zero-Dependency C99 (C89-Compatible) Joint-Risk AL-NMPC Solver**: Compiles cleanly across `gcc`, `clang`, `MSVC`, and MATLAB `lcc64` with sub-`10 ms` single-worker mean solve time (`9.80 ms` mean, `32.60 ms` P99).
+2. **Exact Closed-Form Strictly-Convex KKT Allocation**: Solves the Rockafellar–Wets Inequality Augmented Lagrangian $`\delta`$-subproblem to machine precision (`KKT_max = 5.28e-12`) under a strictly shared Boole budget $`\varepsilon = 0.10`$ (`d_max = 0.005` for `OPTIMIZED` vs. $`\delta_i = \varepsilon / N_{\mathrm{act}}`$ for `UNIFORM`).
 3. **Full-Horizon Backup-Certified Predictive Safety Filter (`H_sf = 0.15 s`)**: Replaces disruptive open-loop gating with feedforward+PD short-horizon rollouts verified by full-horizon backup continuations, true collision-normal covariance, and continuous minimum-intervention blending.
 4. **Causal Online 4-State Harmonic EKF**: Identifies unknown obstacle oscillation frequency and center online from noisy 3D measurements (`0.05 m` std), generalizing robustly even to asymmetric non-sinusoidal stop-and-go obstacle motion.
 5. **Rigorous Reproducible Validation Suite**: Paired stochastic MuJoCo benchmarks with verified real wind injection (`plant.py`), pre-registered `N = 110` unseen seeds, out-of-model non-sinusoidal evaluation, and honest reporting of all infeasibility (`INFEAS`) and peak risk (`Rmax`) events.
@@ -68,27 +68,48 @@ flowchart LR
 ## Mathematical Formulation
 
 ### 1. Quadrotor Dynamics & Horizon
-The 13-state quadrotor model $x = [p^\top, v^\top, q^\top, \omega^\top]^\top \in \mathbb{R}^{13}$ with control $u = [\Delta T, \tau_x, \tau_y, \tau_z]^\top \in \mathcal{U}$ evolves via:
-$$\dot{p} = v, \quad \dot{v} = \frac{mg + \Delta T}{m} R(q) e_3 - g e_3 - d_{\text{lin}} v, \quad \dot{q} = \frac{1}{2}\Omega(\omega)q, \quad J\dot{\omega} = \tau - \omega \times (J\omega) - D_{\text{ang}}\omega$$
-discretized with RK4 at $\Delta t = 0.05\text{ s}$ over horizon $N = 20$ ($1.0\text{ s}$).
+
+The 13-state quadrotor model $`x = [p^\top, v^\top, q^\top, \omega^\top]^\top \in \mathbb{R}^{13}`$ with control $`u = [\Delta T, \tau_x, \tau_y, \tau_z]^\top \in \mathcal{U}`$ evolves via:
+
+$$
+\dot{p} = v, \quad \dot{v} = \frac{mg + \Delta T}{m} R(q) e_3 - g e_3 - d_{\mathrm{lin}} v, \quad \dot{q} = \frac{1}{2}\Omega(\omega)q, \quad J\dot{\omega} = \tau - \omega \times (J\omega) - D_{\mathrm{ang}}\omega
+$$
+
+discretized with RK4 at $`\Delta t = 0.05\,\mathrm{s}`$ over horizon $`N = 20`$ ($`1.0\,\mathrm{s}`$).
 
 ### 2. Joint Chance Constraints & Inequality Augmented Lagrangian
-For active obstacle slot $s \in \{1 \dots K\}$ ($K=10$) at step $k \in \{1 \dots N\}$ with yaw-aligned whitening matrix $S_s$, whitened separation $y_{ks} = S_s(p_k - \hat{p}_{ks}^{\text{obs}})$, $d_{w,ks} = \|y_{ks}\|_2$, and unit normal $n_{w,ks} = y_{ks}/d_{w,ks}$, the linearized 1D collision probability is:
-$$p_{ks}(U) = \frac{1}{2}\operatorname{erfc}\!\left(\frac{d_{w,ks} - 1}{\sqrt{2}\,\sigma_{w,ks}}\right), \qquad \sigma_{w,ks} = \sqrt{(S_s n_{w,ks})^\top (P_{\text{veh},k} + P_{\text{obs},ks}) (S_s n_{w,ks})}$$
-Enforcing $g_i(U, \delta_i) = p_i(U) - \delta_i \le 0$ and $\sum_{i=1}^{N_{\text{act}}} \delta_i \le \varepsilon$ ($\varepsilon = 0.10$) via Rockafellar–Wets Inequality Augmented Lagrangian yields:
-$$\mathcal{L}_\rho(U, \delta; \lambda) = J_{\text{base}}(U) + \sum_{i=1}^{N_{\text{act}}} \left[ 2\delta_i^2 + \frac{1}{2\rho}\left(\max\bigl(0, \lambda_i + \rho(p_i(U) - \delta_i)\bigr)^2 - \lambda_i^2\right) \right]$$
-For fixed $(U, \lambda)$, the $\delta$-subproblem is strictly convex with exact closed-form KKT solution parameterized by budget multiplier $\nu \ge 0$:
-$$\delta_i^*(\nu) = \begin{cases} \operatorname{clamp}\!\left(\dfrac{\lambda_i + \rho p_i - \nu}{4 + \rho},\; d_{\min},\; d_{\max}\right), & \text{if } \lambda_i + \rho\bigl(p_i - \delta_i^*(\nu)\bigr) > 0, \\[6pt] d_{\min}, & \text{otherwise.} \end{cases}$$
+
+For active obstacle slot $`s \in \{1, \dots, K\}`$ ($`K=10`$) at step $`k \in \{1, \dots, N\}`$ with yaw-aligned whitening matrix $`S_s`$, whitened separation $`y_{ks} = S_s(p_k - \hat{p}_{ks}^{\mathrm{obs}})`$, $`d_{w,ks} = \lVert y_{ks} \rVert_2`$, and unit normal $`n_{w,ks} = y_{ks} / d_{w,ks}`$, the linearized 1D collision probability is:
+
+$$
+p_{ks}(U) = \frac{1}{2}\mathrm{erfc}\!\left(\frac{d_{w,ks} - 1}{\sqrt{2}\,\sigma_{w,ks}}\right), \qquad \sigma_{w,ks} = \sqrt{(S_s n_{w,ks})^\top (P_{\mathrm{veh},k} + P_{\mathrm{obs},ks}) (S_s n_{w,ks})}
+$$
+
+Enforcing $`g_i(U, \delta_i) = p_i(U) - \delta_i \le 0`$ and $`\sum_{i=1}^{N_{\mathrm{act}}} \delta_i \le \varepsilon`$ ($`\varepsilon = 0.10`$) via Rockafellar–Wets Inequality Augmented Lagrangian yields:
+
+$$
+\mathcal{L}_\rho(U, \delta; \lambda) = J_{\mathrm{base}}(U) + \sum_{i=1}^{N_{\mathrm{act}}} \left[ 2\delta_i^2 + \frac{1}{2\rho}\left(\max\bigl(0, \lambda_i + \rho(p_i(U) - \delta_i)\bigr)^2 - \lambda_i^2\right) \right]
+$$
+
+For fixed $`(U, \lambda)`$, the $`\delta`$-subproblem is strictly convex with exact closed-form KKT solution parameterized by budget multiplier $`\nu \ge 0`$:
+
+$$
+\delta_i^*(\nu) = \begin{cases}
+\mathrm{clamp}\!\left(\dfrac{\lambda_i + \rho p_i - \nu}{4 + \rho},\; d_{\min},\; d_{\max}\right), & \text{if } \lambda_i + \rho\bigl(p_i - \delta_i^*(\nu)\bigr) > 0, \\[8pt]
+d_{\min}, & \text{otherwise.}
+\end{cases}
+$$
 
 ### 3. Predictive Safety Filter (`H_sf = 0.15 s`) & Online Harmonic EKF
-- **Online Harmonic EKF**: Per-axis state $[p, v, c, \theta]^\top$ ($\theta = \omega^2 \in [0, 16]$) updates with Joseph-form covariance and propagates exact harmonic transitions over $k = 1 \dots 20$, reducing seamlessly to CV as $\theta \to 0$.
-- **PSF Certification**: A candidate $u_0$ is certified feasible iff there exists a 20-step continuation (tracking `X_ref` with feedforward+PD over $k=1 \dots 3$ and either nominal continuation or one of 6 braking/escape backups over $k=4 \dots 20$) that satisfies wall clearance, $\min d_w \ge 1$, and direct risk-allocation feasibility $\delta_{\text{req},i} = \max(d_{\min}, p_i) \le d_{\max,\text{eff}}$, $\sum_i \delta_{\text{req},i} \le \varepsilon$ under true collision-normal covariance. When no control is certifiable (`INFEAS`), Stage 4 executes an identical physical-clearance emergency fallback for both modes and explicitly flags `is_safe = 0`.
+
+- **Online Harmonic EKF**: Per-axis state $`[p, v, c, \theta]^\top`$ ($`\theta = \omega^2 \in [0, 16]`$) updates with Joseph-form covariance and propagates exact harmonic transitions over $`k = 1, \dots, 20`$, reducing seamlessly to CV as $`\theta \to 0`$.
+- **PSF Certification**: A candidate $`u_0`$ is certified feasible iff there exists a 20-step continuation (tracking `X_ref` with feedforward+PD over $`k=1, \dots, 3`$ and either nominal continuation or one of 6 braking/escape backups over $`k=4, \dots, 20`$) that satisfies wall clearance, $`\min d_w \ge 1`$, and direct risk-allocation feasibility $`\delta_{\mathrm{req},i} = \max(d_{\min}, p_i) \le d_{\max,\mathrm{eff}}`$, $`\sum_i \delta_{\mathrm{req},i} \le \varepsilon`$ under true collision-normal covariance. When no control is certifiable (`INFEAS`), Stage 4 executes an identical physical-clearance emergency fallback for both modes and explicitly flags `is_safe = 0`.
 
 ---
 
 ## Experimental Results
 
-All benchmarks evaluate the **frozen `v1.0.0` configuration** on the **Narrow Dense Corridor** (20 obstacles / 12 dynamic, $\varepsilon = 0.10$, `OPT d_max = 0.005`, real MuJoCo wind $\sigma_{\text{wind}} = 0.35\text{ m/s}^2$, obstacle noise $\sigma_{\text{obs}} = 0.05\text{ m}$, initial pose noise $0.08\text{ m} / 5^\circ$, identical paired noise per seed). `Rmax` and `CV_fin` are computed over **100% of ticks, including `INFEAS`**.
+All benchmarks evaluate the **frozen `v1.0.0` configuration** on the **Narrow Dense Corridor** (20 obstacles / 12 dynamic, $`\varepsilon = 0.10`$, `OPT d_max = 0.005`, real MuJoCo wind $`\sigma_{\mathrm{wind}} = 0.35\,\mathrm{m/s}^2`$, obstacle noise $`\sigma_{\mathrm{obs}} = 0.05\,\mathrm{m}`$, initial pose noise $`0.08\,\mathrm{m} / 5^\circ`$, identical paired noise per seed). `Rmax` and `CV_fin` are computed over **100% of ticks, including `INFEAS`**.
 
 <p align="center">
 <img src="assets/readme/v100_traj_3d_comparison.png" width="840" alt="3D closed-loop trajectory comparison between OPTIMIZED and UNIFORM on Seed 402 in the Narrow Dense corridor.">
@@ -96,7 +117,7 @@ All benchmarks evaluate the **frozen `v1.0.0` configuration** on the **Narrow De
 
 ### 1. Pre-Registered Independent Verification (`N = 110` Unseen Seeds: `500–609`)
 
-Sample size was pre-registered *a priori* via Connor's (1987) paired McNemar power analysis ($\alpha = 0.05$ two-sided, power $80\%$, pilot discordant rates $p_{10}=0.16, p_{01}=0.04 \Rightarrow N_{\text{req}} = 106 \rightarrow N = 110$). Source: [`prereg_110seeds_500_609_harmonic_al_psf015.csv`](ccmpc_c/outputs/prereg_110seeds_500_609_harmonic_al_psf015.csv).
+Sample size was pre-registered *a priori* via Connor's (1987) paired McNemar power analysis ($`\alpha = 0.05`$ two-sided, power `80%`, pilot discordant rates $`p_{10}=0.16,\; p_{01}=0.04 \Rightarrow N_{\mathrm{req}} = 106 \rightarrow N = 110`$). Source: [`prereg_110seeds_500_609_harmonic_al_psf015.csv`](ccmpc_c/outputs/prereg_110seeds_500_609_harmonic_al_psf015.csv).
 
 | Strategy | Safe-Reach (`95% Wilson CI`) | Collision (`95% CI`) | $d_{\min}$ [m] | $t_{\text{reach}}$ [s] | `Rmax` (mean / P95) | `CV_fin` | PSF `Pass` / **`INFEAS`** | `KKT_max` |
 |---|---|---|---:|---:|---:|---:|---|---:|
@@ -167,7 +188,7 @@ Measured on a **single worker (`--workers 1`)** to eliminate multi-process CPU/c
 
 ## Installation & Build
 
-### 1. Build Pure-C89 Binaries & Shared Library
+### 1. Build Pure-C99 (C89-Compatible) Binaries & Shared Library
 
 - **Windows (`gcc`, `clang`, `MSVC`, or MATLAB `lcc64` via `%MATLAB_ROOT%` / `PATH`):**
   ```bat
@@ -234,7 +255,7 @@ python ccmpc_c/scripts/generate_v100_figures.py
 ├── LICENSE                        # MIT License
 ├── assets/readme/                 # Verified v1.0.0 300-DPI figures, GIF & MP4 demo
 ├── ccmpc_c/
-│   ├── include/ & src/            # Zero-dependency C89 solver, Harmonic EKF, PSF, SMC, DLL API
+│   ├── include/ & src/            # Zero-dependency C99 (C89-compatible) solver, Harmonic EKF, PSF, SMC, DLL API
 │   ├── scripts/                   # MuJoCo 3D viewer, paired Monte Carlo runner, figure generator
 │   ├── tests/e2e/                 # Frozen v1.0.0 regression & E2E test suites
 │   ├── outputs/                   # Curated v1.0.0 benchmark & trajectory CSVs

@@ -25,50 +25,90 @@ flowchart LR
 ## 2. Mathematical Formulation
 
 ### 2.1. 13-State Quaternion Quadrotor Dynamics
-State vector $x = [p^\top, v^\top, q^\top, \omega^\top]^\top \in \mathbb{R}^{13}$ and control $u = [\Delta T, \tau_x, \tau_y, \tau_z]^\top \in \mathcal{U}$ evolve according to:
-$$\dot{p} = v, \qquad \dot{v} = \frac{mg + \Delta T}{m} R(q) e_3 - g e_3 - d_{\text{lin}} v$$
-$$\dot{q} = \frac{1}{2} \Omega(\omega) q, \qquad J \dot{\omega} = \tau - \omega \times (J \omega) - D_{\text{ang}} \omega$$
-integrated with explicit 4th-order Runge–Kutta (RK4) at $\Delta t = 0.05\text{ s}$ ($20\text{ Hz}$) over $N = 20$ steps ($T_h = 1.0\text{ s}$).
+
+State vector $`x = [p^\top, v^\top, q^\top, \omega^\top]^\top \in \mathbb{R}^{13}`$ and control $`u = [\Delta T, \tau_x, \tau_y, \tau_z]^\top \in \mathcal{U}`$ evolve according to:
+
+$$
+\dot{p} = v, \qquad \dot{v} = \frac{mg + \Delta T}{m} R(q) e_3 - g e_3 - d_{\mathrm{lin}} v
+$$
+
+$$
+\dot{q} = \frac{1}{2} \Omega(\omega) q, \qquad J \dot{\omega} = \tau - \omega \times (J \omega) - D_{\mathrm{ang}} \omega
+$$
+
+integrated with explicit 4th-order Runge–Kutta (RK4) at $`\Delta t = 0.05\,\mathrm{s}`$ ($`20\,\mathrm{Hz}`$) over $`N = 20`$ steps ($`T_h = 1.0\,\mathrm{s}`$).
 
 ### 2.2. Online 4-State Harmonic EKF for Dynamic Obstacles
-For each dynamic obstacle and axis $a \in \{x, y, z\}$, the causal state is $s = [p, v, c, \theta]^\top$ where $c$ is the unknown oscillation center and $\theta = \omega^2 \in [0, 16]\text{ rad}^2/\text{s}^2$ is the unknown squared angular frequency, initialized strictly from $z_0$ (no prior frequency, center, or future ground truth):
-$$p_{k+1} = c + (p_k - c)\cos(\omega\Delta t) + \frac{v_k}{\omega}\sin(\omega\Delta t), \qquad v_{k+1} = -(p_k - c)\omega\sin(\omega\Delta t) + v_k\cos(\omega\Delta t)$$
-$$c_{k+1} = c_k, \qquad \theta_{k+1} = \theta_k$$
-As $\theta \to 0^+$, the discrete transition reduces smoothly to Constant Velocity (CV). Measurement updates use Joseph-form covariance with adaptive sensor variance $r_{\text{meas}}$ and horizon propagation via analytical Jacobian $F_4(s_k)$ ($q_{\text{acc}} = 0.15\text{ m/s}^2$, $q_c = 0.01\text{ m/s}^{1/2}$, $q_{\omega^2} = 0.05\text{ rad}^2/\text{s}^{5/2}$).
+
+For each dynamic obstacle and axis $`a \in \{x, y, z\}`$, the causal state is $`s = [p, v, c, \theta]^\top`$ where $`c`$ is the unknown oscillation center and $`\theta = \omega^2 \in [0, 16]\,\mathrm{rad}^2/\mathrm{s}^2`$ is the unknown squared angular frequency, initialized strictly from $`z_0`$ (no prior frequency, center, or future ground truth):
+
+$$
+p_{k+1} = c + (p_k - c)\cos(\omega\Delta t) + \frac{v_k}{\omega}\sin(\omega\Delta t), \qquad v_{k+1} = -(p_k - c)\omega\sin(\omega\Delta t) + v_k\cos(\omega\Delta t)
+$$
+
+$$
+c_{k+1} = c_k, \qquad \theta_{k+1} = \theta_k
+$$
+
+As $`\theta \to 0^+`$, the discrete transition reduces smoothly to Constant Velocity (CV). Measurement updates use Joseph-form covariance with adaptive sensor variance $`r_{\mathrm{meas}}`$ and horizon propagation via analytical Jacobian $`F_4(s_k)`$ ($`q_{\mathrm{acc}} = 0.15\,\mathrm{m/s}^2`$, $`q_c = 0.01\,\mathrm{m/s}^{1/2}`$, $`q_{\omega^2} = 0.05\,\mathrm{rad}^2/\mathrm{s}^{5/2}`$).
 
 ### 2.3. Joint Chance Constraints & Boole's Union Bound
-For active obstacle slot $s \in \{1 \dots K\}$ ($K=10$) at step $k \in \{1 \dots N\}$ with yaw-aligned whitening matrix $S_s$, let $y_{ks} = S_s(p_k - \hat{p}_{ks}^{\text{obs}})$, $d_{w,ks} = \|y_{ks}\|_2$, and unit normal $n_{w,ks} = y_{ks}/d_{w,ks}$:
-$$\sigma_{w,ks} = \sqrt{(S_s n_{w,ks})^\top (P_{\text{veh},k} + P_{\text{obs},ks}) (S_s n_{w,ks})}, \qquad p_{ks}(U) = \frac{1}{2}\operatorname{erfc}\!\left(\frac{d_{w,ks} - 1}{\sqrt{2}\sigma_{w,ks}}\right)$$
-By Boole's inequality, enforcing $p_{ks}(U) \le \delta_{ks}$, $\delta_{ks} \in [d_{\min}, d_{\max}]$, and $\sum_{k,s} \delta_{ks} \le \varepsilon$ bounds the single-horizon union collision probability by $\varepsilon = 0.10$ under Gaussian validity. Both `OPTIMIZED` ($d_{\min} = 10^{-4}, d_{\max} = 0.005$) and `UNIFORM` ($\delta_{ks} = \varepsilon / N_{\text{act}}$) share the exact same budget $\varepsilon = 0.10$.
+
+For active obstacle slot $`s \in \{1, \dots, K\}`$ ($`K=10`$) at step $`k \in \{1, \dots, N\}`$ with yaw-aligned whitening matrix $`S_s`$, let $`y_{ks} = S_s(p_k - \hat{p}_{ks}^{\mathrm{obs}})`$, $`d_{w,ks} = \lVert y_{ks} \rVert_2`$, and unit normal $`n_{w,ks} = y_{ks} / d_{w,ks}`$:
+
+$$
+\sigma_{w,ks} = \sqrt{(S_s n_{w,ks})^\top (P_{\mathrm{veh},k} + P_{\mathrm{obs},ks}) (S_s n_{w,ks})}, \qquad p_{ks}(U) = \frac{1}{2}\mathrm{erfc}\!\left(\frac{d_{w,ks} - 1}{\sqrt{2}\,\sigma_{w,ks}}\right)
+$$
+
+By Boole's inequality, enforcing $`p_{ks}(U) \le \delta_{ks}`$, $`\delta_{ks} \in [d_{\min}, d_{\max}]`$, and $`\sum_{k,s} \delta_{ks} \le \varepsilon`$ bounds the single-horizon union collision probability by $`\varepsilon = 0.10`$ under Gaussian validity. Both `OPTIMIZED` ($`d_{\min} = 10^{-4},\; d_{\max} = 0.005`$) and `UNIFORM` ($`\delta_{ks} = \varepsilon / N_{\mathrm{act}}`$) share the exact same budget $`\varepsilon = 0.10`$.
 
 ### 2.4. Inequality Augmented Lagrangian (Rockafellar–Wets) in Architecture A7
-Architecture **A7** eliminates redundant distance penalty and multi-branch homotopy while enforcing $g_i(U, \delta_i) = p_i(U) - \delta_i \le 0$ via:
-$$\mathcal{L}_\rho(U, \delta; \lambda) = J_{\text{base}}(U) + \sum_{i=1}^{N_{\text{act}}} \left[ 2 \delta_i^2 + \frac{1}{2\rho}\left(\max\bigl(0, \lambda_i + \rho(p_i(U) - \delta_i)\bigr)^2 - \lambda_i^2\right) \right]$$
-with dual update $\lambda_i \leftarrow \min(\lambda_{\max}, \max(0, \lambda_i + \rho(p_i - \delta_i)))$ and penalty scaling $\rho \leftarrow \min(\rho_{\max}, 2\rho)$ across outer AL iterations.
+
+Architecture **A7** eliminates redundant distance penalty and multi-branch homotopy while enforcing $`g_i(U, \delta_i) = p_i(U) - \delta_i \le 0`$ via:
+
+$$
+\mathcal{L}_\rho(U, \delta; \lambda) = J_{\mathrm{base}}(U) + \sum_{i=1}^{N_{\mathrm{act}}} \left[ 2 \delta_i^2 + \frac{1}{2\rho}\left(\max\bigl(0, \lambda_i + \rho(p_i(U) - \delta_i)\bigr)^2 - \lambda_i^2\right) \right]
+$$
+
+with dual update $`\lambda_i \leftarrow \min(\lambda_{\max}, \max(0, \lambda_i + \rho(p_i - \delta_i)))`$ and penalty scaling $`\rho \leftarrow \min(\rho_{\max}, 2\rho)`$ across outer AL iterations.
 
 ---
 
-## 3. Exact KKT Derivation for Risk Allocation $\delta$
+## 3. Exact KKT Derivation for Risk Allocation
 
 ### 3.1. Closed-Form Strictly-Convex KKT Solver (Inequality AL)
-Fixing $(U, \lambda)$ yields the separable strictly-convex subproblem:
-$$\min_{\delta \in [d_{\min}, d_{\max}]^{N_{\text{act}}}} \sum_{i=1}^{N_{\text{act}}} \left[ 2\delta_i^2 + \frac{1}{2\rho}\max\bigl(0, \lambda_i + \rho(p_i - \delta_i)\bigr)^2 \right] \quad \text{s.t.} \quad \sum_{i=1}^{N_{\text{act}}} \delta_i \le \varepsilon$$
-With Lagrangian multiplier $\nu \ge 0$ for the budget constraint, the first-order stationarity condition is:
-$$4\delta_i - \max\bigl(0, \lambda_i + \rho(p_i - \delta_i)\bigr) + \nu = 0$$
-Solving piecewise yields the unique continuous, monotonically non-increasing primal map:
-$$\delta_i^*(\nu) = \begin{cases}
-\operatorname{clamp}\!\left(\dfrac{\lambda_i + \rho p_i - \nu}{4 + \rho},\; d_{\min},\; d_{\max}\right), & \text{if } \lambda_i + \rho\bigl(p_i - \delta_i^*(\nu)\bigr) > 0, \\[8pt]
-d_{\min}, & \text{otherwise.}
-\end{cases}$$
-Complementary slackness $\nu(\sum_i \delta_i^*(\nu) - \varepsilon) = 0$ is checked at $\nu = 0$ first and otherwise solved by warm-started 1D bisection on $\nu \in [0, \nu_{\max}]$, achieving machine-precision KKT residuals (`KKT_max <= 5.3e-12`).
 
-*(For the legacy full soft objective including the inverse-CDF distance penalty, a z-space Safeguarded Newton + Bisection solver was also implemented and verified at `72.4x` speedup over nested bisection with max $|\Delta\delta| = 6.6 \times 10^{-10}$.)*
+Fixing $`(U, \lambda)`$ yields the separable strictly-convex subproblem:
+
+$$
+\min_{\delta \in [d_{\min}, d_{\max}]^{N_{\mathrm{act}}}} \sum_{i=1}^{N_{\mathrm{act}}} \left[ 2\delta_i^2 + \frac{1}{2\rho}\max\bigl(0, \lambda_i + \rho(p_i - \delta_i)\bigr)^2 \right] \quad \text{s.t.} \quad \sum_{i=1}^{N_{\mathrm{act}}} \delta_i \le \varepsilon
+$$
+
+With Lagrangian multiplier $`\nu \ge 0`$ for the budget constraint, the first-order stationarity condition is:
+
+$$
+4\delta_i - \max\bigl(0, \lambda_i + \rho(p_i - \delta_i)\bigr) + \nu = 0
+$$
+
+Solving piecewise yields the unique continuous, monotonically non-increasing primal map:
+
+$$
+\delta_i^*(\nu) = \begin{cases}
+\mathrm{clamp}\!\left(\dfrac{\lambda_i + \rho p_i - \nu}{4 + \rho},\; d_{\min},\; d_{\max}\right), & \text{if } \lambda_i + \rho\bigl(p_i - \delta_i^*(\nu)\bigr) > 0, \\[8pt]
+d_{\min}, & \text{otherwise.}
+\end{cases}
+$$
+
+Complementary slackness $`\nu(\sum_i \delta_i^*(\nu) - \varepsilon) = 0`$ is checked at $`\nu = 0`$ first and otherwise solved by warm-started 1D bisection on $`\nu \in [0, \nu_{\max}]`$, achieving machine-precision KKT residuals (`KKT_max <= 5.3e-12`).
+
+*(For the legacy full soft objective including the inverse-CDF distance penalty, a z-space Safeguarded Newton + Bisection solver was also implemented and verified at `72.4x` speedup over nested bisection with max $`|\Delta\delta| = 6.6 \times 10^{-10}`$.)*
 
 ### 3.2. Predictive Safety Filter (`H_sf = 0.15 s`) & Stage-4 Emergency Fallback
-1. **Direct Allocation Feasibility with True Collision Normal:** Recomputes $\sigma_{w,ks}$ along $n_w(X[k])$ from stored 3×3 $P_{\text{obs},ks}$ and certifies iff $\text{wall\_ok} \land (\min d_w \ge 1) \land (\max_i \delta_{\text{req},i} \le d_{\max,\text{eff}}) \land (\sum_i \delta_{\text{req},i} \le \varepsilon)$, where $\delta_{\text{req},i} = \max(d_{\min}, p_i)$.
-2. **Full-Horizon Backup Certification:** Steps $k = 1 \dots H_{\text{sf}}$ (`H_sf = 3` = `0.15 s`) follow `X_ref` with feedforward `U_nom[k]` + stabilizing PD; steps $k = H_{\text{sf}}+1 \dots 20$ must admit at least one directly-feasible closed-loop continuation (nominal continuation or one of 6 braking/escape backups).
-3. **Minimum-Intervention Blending:** Stage 1 checks $u_{\text{cmd}}$ (zero intervention); Stage 2 blends $u(\alpha) = (1-\alpha)u_{\text{cmd}} + \alpha u_{\text{nmpc}}$ ($\alpha \in \{0.25, 0.50, 0.75, 1.0\}$); Stage 3 blends $u(\beta) = (1-\beta)u_{\text{nmpc}} + \beta u_{\text{bk}}^{(c)}$ minimizing weighted deviation $\|u - u_{\text{cmd}}\|_W^2$.
-4. **Stage 4 Emergency Safety Fallback (`INFEAS`, identical for OPT & UNI):** Evaluates 8 physical emergency maneuvers (6 escapes + active corridor-center return + `u_nmpc`) under continuous wall and obstacle clearance penalties (3× weight on $k = 1 \dots 8$), sets `gate_action = 3`, `is_safe = 0`, and logs exact `final_cv` and `sum_actual_risk` without filtering.
+
+1. **Direct Allocation Feasibility with True Collision Normal:** Recomputes $`\sigma_{w,ks}`$ along $`n_w(X[k])`$ from stored 3×3 $`P_{\mathrm{obs},ks}`$ and certifies iff $`\mathrm{wall\_ok} \land (\min d_w \ge 1) \land (\max_i \delta_{\mathrm{req},i} \le d_{\max,\mathrm{eff}}) \land (\sum_i \delta_{\mathrm{req},i} \le \varepsilon)`$, where $`\delta_{\mathrm{req},i} = \max(d_{\min}, p_i)`$.
+2. **Full-Horizon Backup Certification:** Steps $`k = 1, \dots, H_{\mathrm{sf}}`$ (`H_sf = 3` = `0.15 s`) follow `X_ref` with feedforward `U_nom[k]` + stabilizing PD; steps $`k = H_{\mathrm{sf}}+1, \dots, 20`$ must admit at least one directly-feasible closed-loop continuation (nominal continuation or one of 6 braking/escape backups).
+3. **Minimum-Intervention Blending:** Stage 1 checks $`u_{\mathrm{cmd}}`$ (zero intervention); Stage 2 blends $`u(\alpha) = (1-\alpha)u_{\mathrm{cmd}} + \alpha u_{\mathrm{nmpc}}`$ ($`\alpha \in \{0.25, 0.50, 0.75, 1.0\}`$); Stage 3 blends $`u(\beta) = (1-\beta)u_{\mathrm{nmpc}} + \beta u_{\mathrm{bk}}^{(c)}`$ minimizing weighted deviation $`\lVert u - u_{\mathrm{cmd}} \rVert_W^2`$.
+4. **Stage 4 Emergency Safety Fallback (`INFEAS`, identical for OPT & UNI):** Evaluates 8 physical emergency maneuvers (6 escapes + active corridor-center return + `u_nmpc`) under continuous wall and obstacle clearance penalties (3× weight on $`k = 1, \dots, 8`$), sets `gate_action = 3`, `is_safe = 0`, and logs exact `final_cv` and `sum_actual_risk` without filtering.
 
 ---
 

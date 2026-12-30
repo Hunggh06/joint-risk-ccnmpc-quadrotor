@@ -32,10 +32,14 @@ from view_c_mujoco_3d import CcmpcStepOutput, N_OBS, load_c_controller
 class TestV100FrozenRegression(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        dll_path = REPO_ROOT / "ccmpc_c" / "build" / "ccmpc_controller.dll"
-        if not dll_path.exists():
-            so_path = REPO_ROOT / "ccmpc_c" / "build" / "libccmpc_controller.so"
-            dll_path = so_path if so_path.exists() else dll_path
+        build_dir = REPO_ROOT / "ccmpc_c" / "build"
+        candidates = (
+            build_dir / "ccmpc_controller.dll",
+            build_dir / "libccmpc_controller.so",
+            build_dir / "ccmpc_controller.so",
+            build_dir / "libccmpc_controller.dylib",
+        )
+        dll_path = next((p for p in candidates if p.exists()), candidates[0])
         cls.lib = load_c_controller(dll_path)
         cls.lib.ccmpc_set_scenario.argtypes = [ctypes.c_int]
         cls.lib.ccmpc_set_delta_max.argtypes = [ctypes.c_void_p, ctypes.c_double]

@@ -3306,7 +3306,7 @@ void joint_nmpc_test_narrow_gate(
     double d_min, d_max, eps_cap, nu_tmp = 0.0, kkt_res = 0.0;
     double inv_sqrt2 = 0.70710678118654752440;
     double sum_d = 0.0, sum_p = 0.0, max_cv = 0.0, min_dw = 1.0e9, y_max = -1.0e9;
-    int n_act, k, s, j;
+    int n_act, k, s;
 
     memset(&hctx, 0, sizeof(hctx));
     joint_nmpc_init(&st_tmp);
@@ -3394,7 +3394,6 @@ void joint_nmpc_test_narrow_gate(
             if (cv > max_cv) max_cv = cv;
         }
     }
-    (void)j;
 
     if (y_end_out) *y_end_out = X[CCMPC_HORIZON][1];
     if (y_max_out) *y_max_out = y_max;
@@ -3924,8 +3923,7 @@ static void psf_enforce_safety(
         for (e_idx = 0; e_idx < 8; ++e_idx) {
             double X_em[CCMPC_STEPS][CCMPC_NX];
             double u0_em[CCMPC_NU];
-            double sd_em, sp_em, me_em, mdw_em;
-            int wok_em, dfeas_em;
+            double sd_em, sp_em, me_em;
             double phys_score = 0.0;
             int i_x;
 
@@ -3972,9 +3970,8 @@ static void psf_enforce_safety(
 
             eval_traj_direct_feas(
                 X_em, hctx, 1, CCMPC_HORIZON, d_min, d_max_eff, eps_cap, 1,
-                NULL, &sd_em, &sp_em, &me_em, &mdw_em, NULL, &wok_em, &dfeas_em
+                NULL, &sd_em, &sp_em, &me_em, NULL, NULL, NULL, NULL
             );
-            (void)wok_em; (void)dfeas_em;
             phys_score += 2.0 * sp_em + 5.0 * me_em;
 
             if (phys_score < best_phys_score) {
@@ -4046,7 +4043,6 @@ void joint_nmpc_enforce_post_smc_feasibility(
         double srel_smc = 0.0, srel_nmpc = 0.0;
         double X_nmpc_diag[CCMPC_STEPS][CCMPC_NX];
         double U_nmpc_diag[CCMPC_HORIZON][CCMPC_NU];
-        int k_d;
 
         eval_traj_direct_feas(X_eval, hctx, 1, CCMPC_HORIZON, d_min, d_max_eff, eps_cap, 0,
                               st->diag_step_viol_smc, NULL, NULL, NULL, NULL, NULL, NULL,
@@ -4065,7 +4061,6 @@ void joint_nmpc_enforce_post_smc_feasibility(
                               NULL, NULL, NULL, NULL, NULL, &srel_nmpc, NULL,
                               &st->diag_direct_feas_nmpc_tn);
         st->diag_sigma_rel_diff_max = (srel_smc > srel_nmpc) ? srel_smc : srel_nmpc;
-        (void)k_d;
     }
 
     memcpy(delta_eval, st->delta_prev, sizeof(delta_eval));

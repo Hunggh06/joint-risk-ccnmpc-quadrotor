@@ -398,7 +398,20 @@ def main() -> int:
             )
         )
 
-    dll_path = PROJECT_ROOT / "ccmpc_c" / "build" / "ccmpc_controller.dll"
+    build_dir = PROJECT_ROOT / "ccmpc_c" / "build"
+    dll_path = next(
+        (
+            p
+            for p in (
+                build_dir / "ccmpc_controller.dll",
+                build_dir / "libccmpc_controller.so",
+                build_dir / "ccmpc_controller.so",
+                build_dir / "libccmpc_controller.dylib",
+            )
+            if p.exists()
+        ),
+        build_dir / "ccmpc_controller.dll",
+    )
     rows: list[dict[str, float | int | str]] = []
     t0 = time.perf_counter()
     print(

@@ -1,6 +1,6 @@
-# `ccmpc_c` — Pure-C89 Joint Risk CC-NMPC Solver (`v1.0.0`)
+# `ccmpc_c` — Pure-C99 (C89-Compatible) Joint Risk CC-NMPC Solver (`v1.0.0`)
 
-Self-contained, zero-dependency Pure-C89 implementation of the frozen **v1.0.0** controller stack:
+Self-contained, zero-dependency Pure-C99 (C89-compatible declarations) implementation of the frozen **v1.0.0** controller stack:
 - **13-State Quadrotor Dynamics (`quad_dynamics.c`)**: RK4 integration and analytical 13×13 Jacobians.
 - **Corridor & 20-Obstacle Environment (`env_corridor.c`)**: Standard & Narrow Dense corridors, OBB signed distance, and sinusoidal / non-sinusoidal (`--obs-motion nonsin`) dynamic obstacle profiles.
 - **12D $SO(3)$ ES-EKF + Online 4-State Harmonic EKF (`fov_depth_kf.c`, `horizon_cov.c`)**: Causal per-axis $[p, v, c, \omega^2]^\top$ obstacle estimation and 20-step horizon covariance propagation with 3×3 $P_{\text{obs}}$ storage.

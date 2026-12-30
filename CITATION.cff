@@ -19,4 +19,4 @@ keywords:
   - predictive-safety-filter
   - augmented-lagrangian
   - mujoco
-  - c89
+  - c99

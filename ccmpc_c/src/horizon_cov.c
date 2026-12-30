@@ -322,6 +322,7 @@ void horizon_predict_and_project(
                         double xn[4], Ftmp[16];
                         int q;
                         horizon_harm_step_and_jac(xh[j], dt, xn, Ftmp);
+                        (void)Ftmp;
                         xn[1] = ccmpc_clamp(xn[1], -3.5, 3.5);
                         for (q = 0; q < 4; ++q) xh[j][q] = xn[q];
                     }
