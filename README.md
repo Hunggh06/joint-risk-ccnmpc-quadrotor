@@ -71,9 +71,12 @@ flowchart LR
 
 The 13-state quadrotor model $`x = [p^\top, v^\top, q^\top, \omega^\top]^\top \in \mathbb{R}^{13}`$ with control $`u = [\Delta T, \tau_x, \tau_y, \tau_z]^\top \in \mathcal{U}`$ evolves via:
 
-$$
-\dot{p} = v, \quad \dot{v} = \frac{mg + \Delta T}{m} R(q) e_3 - g e_3 - d_{\mathrm{lin}} v, \quad \dot{q} = \frac{1}{2}\Omega(\omega)q, \quad J\dot{\omega} = \tau - \omega \times (J\omega) - D_{\mathrm{ang}}\omega
-$$
+```math
+\begin{aligned}
+\dot{p} &= v, & \dot{v} &= \frac{mg + \Delta T}{m} R(q) e_3 - g e_3 - d_{\mathrm{lin}} v, \\
+\dot{q} &= \frac{1}{2}\Omega(\omega)q, & J\dot{\omega} &= \tau - \omega \times (J\omega) - D_{\mathrm{ang}}\omega
+\end{aligned}
+```
 
 discretized with RK4 at $`\Delta t = 0.05\,\mathrm{s}`$ over horizon $`N = 20`$ ($`1.0\,\mathrm{s}`$).
 
@@ -81,24 +84,24 @@ discretized with RK4 at $`\Delta t = 0.05\,\mathrm{s}`$ over horizon $`N = 20`$ 
 
 For active obstacle slot $`s \in \{1, \dots, K\}`$ ($`K=10`$) at step $`k \in \{1, \dots, N\}`$ with yaw-aligned whitening matrix $`S_s`$, whitened separation $`y_{ks} = S_s(p_k - \hat{p}_{ks}^{\mathrm{obs}})`$, $`d_{w,ks} = \lVert y_{ks} \rVert_2`$, and unit normal $`n_{w,ks} = y_{ks} / d_{w,ks}`$, the linearized 1D collision probability is:
 
-$$
-p_{ks}(U) = \frac{1}{2}\mathrm{erfc}\!\left(\frac{d_{w,ks} - 1}{\sqrt{2}\,\sigma_{w,ks}}\right), \qquad \sigma_{w,ks} = \sqrt{(S_s n_{w,ks})^\top (P_{\mathrm{veh},k} + P_{\mathrm{obs},ks}) (S_s n_{w,ks})}
-$$
+```math
+p_{ks}(U) = \frac{1}{2}\mathrm{erfc}\left(\frac{d_{w,ks} - 1}{\sqrt{2}\,\sigma_{w,ks}}\right), \qquad \sigma_{w,ks} = \sqrt{(S_s n_{w,ks})^\top (P_{\mathrm{veh},k} + P_{\mathrm{obs},ks}) (S_s n_{w,ks})}
+```
 
 Enforcing $`g_i(U, \delta_i) = p_i(U) - \delta_i \le 0`$ and $`\sum_{i=1}^{N_{\mathrm{act}}} \delta_i \le \varepsilon`$ ($`\varepsilon = 0.10`$) via Rockafellar–Wets Inequality Augmented Lagrangian yields:
 
-$$
+```math
 \mathcal{L}_\rho(U, \delta; \lambda) = J_{\mathrm{base}}(U) + \sum_{i=1}^{N_{\mathrm{act}}} \left[ 2\delta_i^2 + \frac{1}{2\rho}\left(\max\bigl(0, \lambda_i + \rho(p_i(U) - \delta_i)\bigr)^2 - \lambda_i^2\right) \right]
-$$
+```
 
 For fixed $`(U, \lambda)`$, the $`\delta`$-subproblem is strictly convex with exact closed-form KKT solution parameterized by budget multiplier $`\nu \ge 0`$:
 
-$$
-\delta_i^*(\nu) = \begin{cases}
-\mathrm{clamp}\!\left(\dfrac{\lambda_i + \rho p_i - \nu}{4 + \rho},\; d_{\min},\; d_{\max}\right), & \text{if } \lambda_i + \rho\bigl(p_i - \delta_i^*(\nu)\bigr) > 0, \\[8pt]
+```math
+\delta_i^{\star}(\nu) = \begin{cases}
+\mathrm{clamp}\left(\dfrac{\lambda_i + \rho p_i - \nu}{4 + \rho},\; d_{\min},\; d_{\max}\right), & \text{if } \lambda_i + \rho\bigl(p_i - \delta_i^{\star}(\nu)\bigr) > 0, \\[6pt]
 d_{\min}, & \text{otherwise.}
 \end{cases}
-$$
+```
 
 ### 3. Predictive Safety Filter (`H_sf = 0.15 s`) & Online Harmonic EKF
 

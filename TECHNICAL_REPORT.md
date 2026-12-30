@@ -28,13 +28,13 @@ flowchart LR
 
 State vector $`x = [p^\top, v^\top, q^\top, \omega^\top]^\top \in \mathbb{R}^{13}`$ and control $`u = [\Delta T, \tau_x, \tau_y, \tau_z]^\top \in \mathcal{U}`$ evolve according to:
 
-$$
+```math
 \dot{p} = v, \qquad \dot{v} = \frac{mg + \Delta T}{m} R(q) e_3 - g e_3 - d_{\mathrm{lin}} v
-$$
+```
 
-$$
+```math
 \dot{q} = \frac{1}{2} \Omega(\omega) q, \qquad J \dot{\omega} = \tau - \omega \times (J \omega) - D_{\mathrm{ang}} \omega
-$$
+```
 
 integrated with explicit 4th-order Runge–Kutta (RK4) at $`\Delta t = 0.05\,\mathrm{s}`$ ($`20\,\mathrm{Hz}`$) over $`N = 20`$ steps ($`T_h = 1.0\,\mathrm{s}`$).
 
@@ -42,13 +42,13 @@ integrated with explicit 4th-order Runge–Kutta (RK4) at $`\Delta t = 0.05\,\ma
 
 For each dynamic obstacle and axis $`a \in \{x, y, z\}`$, the causal state is $`s = [p, v, c, \theta]^\top`$ where $`c`$ is the unknown oscillation center and $`\theta = \omega^2 \in [0, 16]\,\mathrm{rad}^2/\mathrm{s}^2`$ is the unknown squared angular frequency, initialized strictly from $`z_0`$ (no prior frequency, center, or future ground truth):
 
-$$
+```math
 p_{k+1} = c + (p_k - c)\cos(\omega\Delta t) + \frac{v_k}{\omega}\sin(\omega\Delta t), \qquad v_{k+1} = -(p_k - c)\omega\sin(\omega\Delta t) + v_k\cos(\omega\Delta t)
-$$
+```
 
-$$
+```math
 c_{k+1} = c_k, \qquad \theta_{k+1} = \theta_k
-$$
+```
 
 As $`\theta \to 0^+`$, the discrete transition reduces smoothly to Constant Velocity (CV). Measurement updates use Joseph-form covariance with adaptive sensor variance $`r_{\mathrm{meas}}`$ and horizon propagation via analytical Jacobian $`F_4(s_k)`$ ($`q_{\mathrm{acc}} = 0.15\,\mathrm{m/s}^2`$, $`q_c = 0.01\,\mathrm{m/s}^{1/2}`$, $`q_{\omega^2} = 0.05\,\mathrm{rad}^2/\mathrm{s}^{5/2}`$).
 
@@ -56,9 +56,9 @@ As $`\theta \to 0^+`$, the discrete transition reduces smoothly to Constant Velo
 
 For active obstacle slot $`s \in \{1, \dots, K\}`$ ($`K=10`$) at step $`k \in \{1, \dots, N\}`$ with yaw-aligned whitening matrix $`S_s`$, let $`y_{ks} = S_s(p_k - \hat{p}_{ks}^{\mathrm{obs}})`$, $`d_{w,ks} = \lVert y_{ks} \rVert_2`$, and unit normal $`n_{w,ks} = y_{ks} / d_{w,ks}`$:
 
-$$
-\sigma_{w,ks} = \sqrt{(S_s n_{w,ks})^\top (P_{\mathrm{veh},k} + P_{\mathrm{obs},ks}) (S_s n_{w,ks})}, \qquad p_{ks}(U) = \frac{1}{2}\mathrm{erfc}\!\left(\frac{d_{w,ks} - 1}{\sqrt{2}\,\sigma_{w,ks}}\right)
-$$
+```math
+\sigma_{w,ks} = \sqrt{(S_s n_{w,ks})^\top (P_{\mathrm{veh},k} + P_{\mathrm{obs},ks}) (S_s n_{w,ks})}, \qquad p_{ks}(U) = \frac{1}{2}\mathrm{erfc}\left(\frac{d_{w,ks} - 1}{\sqrt{2}\,\sigma_{w,ks}}\right)
+```
 
 By Boole's inequality, enforcing $`p_{ks}(U) \le \delta_{ks}`$, $`\delta_{ks} \in [d_{\min}, d_{\max}]`$, and $`\sum_{k,s} \delta_{ks} \le \varepsilon`$ bounds the single-horizon union collision probability by $`\varepsilon = 0.10`$ under Gaussian validity. Both `OPTIMIZED` ($`d_{\min} = 10^{-4},\; d_{\max} = 0.005`$) and `UNIFORM` ($`\delta_{ks} = \varepsilon / N_{\mathrm{act}}`$) share the exact same budget $`\varepsilon = 0.10`$.
 
@@ -66,9 +66,9 @@ By Boole's inequality, enforcing $`p_{ks}(U) \le \delta_{ks}`$, $`\delta_{ks} \i
 
 Architecture **A7** eliminates redundant distance penalty and multi-branch homotopy while enforcing $`g_i(U, \delta_i) = p_i(U) - \delta_i \le 0`$ via:
 
-$$
+```math
 \mathcal{L}_\rho(U, \delta; \lambda) = J_{\mathrm{base}}(U) + \sum_{i=1}^{N_{\mathrm{act}}} \left[ 2 \delta_i^2 + \frac{1}{2\rho}\left(\max\bigl(0, \lambda_i + \rho(p_i(U) - \delta_i)\bigr)^2 - \lambda_i^2\right) \right]
-$$
+```
 
 with dual update $`\lambda_i \leftarrow \min(\lambda_{\max}, \max(0, \lambda_i + \rho(p_i - \delta_i)))`$ and penalty scaling $`\rho \leftarrow \min(\rho_{\max}, 2\rho)`$ across outer AL iterations.
 
@@ -80,26 +80,26 @@ with dual update $`\lambda_i \leftarrow \min(\lambda_{\max}, \max(0, \lambda_i +
 
 Fixing $`(U, \lambda)`$ yields the separable strictly-convex subproblem:
 
-$$
+```math
 \min_{\delta \in [d_{\min}, d_{\max}]^{N_{\mathrm{act}}}} \sum_{i=1}^{N_{\mathrm{act}}} \left[ 2\delta_i^2 + \frac{1}{2\rho}\max\bigl(0, \lambda_i + \rho(p_i - \delta_i)\bigr)^2 \right] \quad \text{s.t.} \quad \sum_{i=1}^{N_{\mathrm{act}}} \delta_i \le \varepsilon
-$$
+```
 
 With Lagrangian multiplier $`\nu \ge 0`$ for the budget constraint, the first-order stationarity condition is:
 
-$$
+```math
 4\delta_i - \max\bigl(0, \lambda_i + \rho(p_i - \delta_i)\bigr) + \nu = 0
-$$
+```
 
 Solving piecewise yields the unique continuous, monotonically non-increasing primal map:
 
-$$
-\delta_i^*(\nu) = \begin{cases}
-\mathrm{clamp}\!\left(\dfrac{\lambda_i + \rho p_i - \nu}{4 + \rho},\; d_{\min},\; d_{\max}\right), & \text{if } \lambda_i + \rho\bigl(p_i - \delta_i^*(\nu)\bigr) > 0, \\[8pt]
+```math
+\delta_i^{\star}(\nu) = \begin{cases}
+\mathrm{clamp}\left(\dfrac{\lambda_i + \rho p_i - \nu}{4 + \rho},\; d_{\min},\; d_{\max}\right), & \text{if } \lambda_i + \rho\bigl(p_i - \delta_i^{\star}(\nu)\bigr) > 0, \\[6pt]
 d_{\min}, & \text{otherwise.}
 \end{cases}
-$$
+```
 
-Complementary slackness $`\nu(\sum_i \delta_i^*(\nu) - \varepsilon) = 0`$ is checked at $`\nu = 0`$ first and otherwise solved by warm-started 1D bisection on $`\nu \in [0, \nu_{\max}]`$, achieving machine-precision KKT residuals (`KKT_max <= 5.3e-12`).
+Complementary slackness $`\nu(\sum_i \delta_i^{\star}(\nu) - \varepsilon) = 0`$ is checked at $`\nu = 0`$ first and otherwise solved by warm-started 1D bisection on $`\nu \in [0, \nu_{\max}]`$, achieving machine-precision KKT residuals (`KKT_max <= 5.3e-12`).
 
 *(For the legacy full soft objective including the inverse-CDF distance penalty, a z-space Safeguarded Newton + Bisection solver was also implemented and verified at `72.4x` speedup over nested bisection with max $`|\Delta\delta| = 6.6 \times 10^{-10}`$.)*
 
