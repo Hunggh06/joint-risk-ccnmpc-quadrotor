@@ -21,7 +21,12 @@ where cl >nul 2>nul
 if not errorlevel 1 goto USE_MSVC
 
 set "LCC_ROOT="
-if exist "D:\Tool\MathWorks MATLAB R2025a v25.1.0.2943329 x64\sys\lcc64\lcc64\bin\lcc64.exe" set "LCC_ROOT=D:\Tool\MathWorks MATLAB R2025a v25.1.0.2943329 x64\sys\lcc64\lcc64"
+if not "%MATLAB_ROOT%"=="" if exist "%MATLAB_ROOT%\sys\lcc64\lcc64\bin\lcc64.exe" set "LCC_ROOT=%MATLAB_ROOT%\sys\lcc64\lcc64"
+if "%LCC_ROOT%"=="" (
+    for /f "delims=" %%M in ('where matlab 2^>nul') do (
+        if exist "%%~dpM..\sys\lcc64\lcc64\bin\lcc64.exe" set "LCC_ROOT=%%~dpM..\sys\lcc64\lcc64"
+    )
+)
 if "%LCC_ROOT%"=="" if exist "C:\Program Files\MATLAB\R2025a\sys\lcc64\lcc64\bin\lcc64.exe" set "LCC_ROOT=C:\Program Files\MATLAB\R2025a\sys\lcc64\lcc64"
 if "%LCC_ROOT%"=="" if exist "C:\Program Files\MATLAB\R2024b\sys\lcc64\lcc64\bin\lcc64.exe" set "LCC_ROOT=C:\Program Files\MATLAB\R2024b\sys\lcc64\lcc64"
 if "%LCC_ROOT%"=="" if exist "C:\Program Files\MATLAB\R2024a\sys\lcc64\lcc64\bin\lcc64.exe" set "LCC_ROOT=C:\Program Files\MATLAB\R2024a\sys\lcc64\lcc64"
@@ -136,6 +141,22 @@ if errorlevel 1 exit /b 1
     echo ccmpc_get_goal
     echo ccmpc_set_scenario
     echo ccmpc_get_scenario
+    echo ccmpc_set_obs_motion_profile
+    echo ccmpc_set_delta_max
+    echo ccmpc_get_delta_max
+    echo ccmpc_get_kkt_residual
+    echo ccmpc_set_ablation
+    echo ccmpc_set_al_feas
+    echo ccmpc_set_psf_horizon
+    echo ccmpc_get_feas_diag
+    echo ccmpc_set_oracle_pred
+    echo ccmpc_set_pred_model
+    echo ccmpc_get_gate_diag
+    echo ccmpc_get_phase1_diag
+    echo ccmpc_diagnose_last_state
+    echo ccmpc_compare_opt_vs_uni_frozen
+    echo ccmpc_test_kkt_compare
+    echo ccmpc_test_narrow_gate
 ) > build\ccmpc_controller.def
 
 lcclnk64 -s -dll -L"%LCC_LIB%" -entry LibMain ^

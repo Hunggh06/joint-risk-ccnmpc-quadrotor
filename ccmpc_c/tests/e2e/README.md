@@ -12,7 +12,7 @@ This directory contains the opaque-box, requirement-driven End-to-End (E2E) test
 
 ## Running the Suite
 
-Run from `d:\RIC Lab\Quadrotor_ccmpc\ccmpc_project`:
+Run from the repository root:
 
 ### Full Suite
 ```powershell

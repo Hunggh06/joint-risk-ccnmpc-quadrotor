@@ -61,8 +61,82 @@ static int solve_12x12_right(const double S[144], const double P[144], double K[
     return 0;
 }
 
+#define SINGER_TAU_A     0.45
+#define SINGER_SIG_MIN   0.10
+#define SINGER_SIG_MAX   2.50
+
+static void singer_build_fq_unit(double dt, double tau_a, double F[9], double Q_unit[9]) {
+    double alpha = 1.0 / tau_a;
+    double ad = alpha * dt;
+    double ea = exp(-ad);
+    double ea2 = exp(-2.0 * ad);
+    double a2 = alpha * alpha;
+    double a3 = a2 * alpha;
+    double a4 = a3 * alpha;
+    double a5 = a4 * alpha;
+    double ad2 = ad * ad;
+    double ad3 = ad2 * ad;
+    double scale = 2.0 * alpha;
+    double q11, q12, q13, q22, q23, q33;
+
+    F[0] = 1.0; F[1] = dt;  F[2] = (ad - 1.0 + ea) / a2;
+    F[3] = 0.0; F[4] = 1.0; F[5] = (1.0 - ea) / alpha;
+    F[6] = 0.0; F[7] = 0.0; F[8] = ea;
+
+    q11 = (1.0 - ea2 + 2.0*ad + (2.0/3.0)*ad3 - 2.0*ad2 - 4.0*ad*ea) / (2.0 * a5);
+    q12 = (ea2 + 1.0 - 2.0*ea + 2.0*ad*ea - 2.0*ad + ad2) / (2.0 * a4);
+    q13 = (1.0 - ea2 - 2.0*ad*ea) / (2.0 * a3);
+    q22 = (4.0*ea - 3.0 - ea2 + 2.0*ad) / (2.0 * a3);
+    q23 = (ea2 + 1.0 - 2.0*ea) / (2.0 * a2);
+    q33 = (1.0 - ea2) / (2.0 * alpha);
+
+    Q_unit[0] = scale * q11; Q_unit[1] = scale * q12; Q_unit[2] = scale * q13;
+    Q_unit[3] = scale * q12; Q_unit[4] = scale * q22; Q_unit[5] = scale * q23;
+    Q_unit[6] = scale * q13; Q_unit[7] = scale * q23; Q_unit[8] = scale * q33;
+}
+
+#define HARM_Q_ACC  0.15
+#define HARM_Q_C    0.01
+#define HARM_Q_W2   0.05
+
+static void harmonic_step_and_jac(const double x[4], double dt, double xn[4], double F[16]) {
+    double p = x[0], v = x[1], c = x[2];
+    double w2 = ccmpc_clamp(x[3], 0.0, 16.0);
+    double dp = p - c;
+    int r;
+    for (r = 0; r < 16; ++r) F[r] = 0.0;
+    F[10] = 1.0;
+    F[15] = 1.0;
+    if (w2 < 1.0e-6) {
+        double dt2 = dt * dt;
+        xn[0] = p + v * dt - 0.5 * w2 * dp * dt2;
+        xn[1] = v - w2 * dp * dt;
+        xn[2] = c;
+        xn[3] = w2;
+        F[0] = 1.0 - 0.5 * w2 * dt2; F[1] = dt;  F[2] = 0.5 * w2 * dt2; F[3] = -0.5 * dp * dt2;
+        F[4] = -w2 * dt;             F[5] = 1.0; F[6] = w2 * dt;        F[7] = -dp * dt;
+    } else {
+        double w = sqrt(w2);
+        double wt = w * dt;
+        double cw = cos(wt);
+        double sw = sin(wt);
+        double sw_w = sw / w;
+        double dp_dw = -dp * dt * sw + v * (dt * cw / w - sw / w2);
+        double dv_dw = -dp * (sw + wt * cw) - v * dt * sw;
+        double inv_2w = 0.5 / w;
+        xn[0] = c + dp * cw + v * sw_w;
+        xn[1] = -dp * w * sw + v * cw;
+        xn[2] = c;
+        xn[3] = w2;
+        F[0] = cw;      F[1] = sw_w; F[2] = 1.0 - cw; F[3] = dp_dw * inv_2w;
+        F[4] = -w * sw; F[5] = cw;   F[6] = w * sw;   F[7] = dv_dw * inv_2w;
+    }
+}
+
 static void sync_known_obs_beliefs(CcmpcPerceptionState *st) {
+    int obs_is_dyn[CCMPC_N_OBS];
     int i, j, ax;
+    env_get_obs_is_dynamic(obs_is_dyn);
     st->n_beliefs = CCMPC_N_OBS;
     for (i = 0; i < CCMPC_N_OBS; ++i) {
         CcmpcObsBelief *bf = &st->beliefs[i];
@@ -79,6 +153,24 @@ static void sync_known_obs_beliefs(CcmpcPerceptionState *st) {
             bf->cov6[ax * 6 + (3 + ax)]       = st->obs_cov_ax[i][ax][1];
             bf->cov6[(3 + ax) * 6 + ax]       = st->obs_cov_ax[i][ax][2];
             bf->cov6[(3 + ax) * 6 + (3 + ax)] = st->obs_cov_ax[i][ax][3];
+        }
+        bf->use_singer = (st->pred_model == 1 && obs_is_dyn[i]) ? 1 : 0;
+        bf->use_harmonic = (st->pred_model == 2 && obs_is_dyn[i]) ? 1 : 0;
+        for (ax = 0; ax < 3; ++ax) {
+            double v_ema = st->obs_singer_var_ema[i][ax];
+            if (v_ema < SINGER_SIG_MIN * SINGER_SIG_MIN) v_ema = SINGER_SIG_MIN * SINGER_SIG_MIN;
+            if (v_ema > SINGER_SIG_MAX * SINGER_SIG_MAX) v_ema = SINGER_SIG_MAX * SINGER_SIG_MAX;
+            bf->acc[ax] = st->obs_acc[i][ax];
+            bf->singer_sig_a[ax] = sqrt(v_ema);
+            for (j = 0; j < 9; ++j) {
+                bf->cov3_ax[ax][j] = st->obs_cov3_ax[i][ax][j];
+            }
+            for (j = 0; j < 4; ++j) {
+                bf->harm_state[ax][j] = st->obs_harm_state[i][ax][j];
+            }
+            for (j = 0; j < 16; ++j) {
+                bf->harm_cov[ax][j] = st->obs_harm_cov[i][ax][j];
+            }
         }
     }
 }
@@ -121,6 +213,22 @@ void perception_init(CcmpcPerceptionState *st,
             st->obs_cov_ax[i][ax][1] = 0.0;
             st->obs_cov_ax[i][ax][2] = 0.0;
             st->obs_cov_ax[i][ax][3] = 0.065 * 0.065;
+            st->obs_acc[i][ax] = 0.0;
+            memset(st->obs_cov3_ax[i][ax], 0, sizeof(st->obs_cov3_ax[i][ax]));
+            st->obs_cov3_ax[i][ax][0] = 0.02 * 0.02;
+            st->obs_cov3_ax[i][ax][4] = 0.50 * 0.50;
+            st->obs_cov3_ax[i][ax][8] = 1.50 * 1.50;
+            st->obs_singer_var_ema[i][ax] = 1.40 * 1.40;
+            /* Causal Harmonic EKF init from obs0[i][ax] ONLY (no prior freq/center) */
+            st->obs_harm_state[i][ax][0] = obs0[i][ax];
+            st->obs_harm_state[i][ax][1] = 0.0;
+            st->obs_harm_state[i][ax][2] = obs0[i][ax];
+            st->obs_harm_state[i][ax][3] = 2.0;
+            memset(st->obs_harm_cov[i][ax], 0, sizeof(st->obs_harm_cov[i][ax]));
+            st->obs_harm_cov[i][ax][0]  = 0.05 * 0.05 + 0.02 * 0.02;
+            st->obs_harm_cov[i][ax][5]  = 1.00 * 1.00;
+            st->obs_harm_cov[i][ax][10] = 0.60 * 0.60;
+            st->obs_harm_cov[i][ax][15] = 4.00 * 4.00;
         }
     }
     sync_known_obs_beliefs(st);
@@ -185,55 +293,207 @@ void perception_step_known_obs(CcmpcPerceptionState *st,
         r_meas = st->obs_r_meas_est;
 
         for (i = 0; i < CCMPC_N_OBS; ++i) {
-            double sigma_a = obs_is_dyn[i] ? 0.60 : 0.05;
-            double q_acc = sigma_a * sigma_a;
-            double q00 = q_acc * dt4 * 0.25;
-            double q01 = q_acc * dt3 * 0.5;
-            double q11 = q_acc * dt2;
-            for (ax = 0; ax < 3; ++ax) {
-                double p = st->obs_state6[i][ax];
-                double v = st->obs_state6[i][3 + ax];
-                double p00 = st->obs_cov_ax[i][ax][0];
-                double p01 = st->obs_cov_ax[i][ax][1];
-                double p10 = st->obs_cov_ax[i][ax][2];
-                double p11 = st->obs_cov_ax[i][ax][3];
-                double p_p, v_p, Pp00, Pp01, Pp10, Pp11;
-                double innov, S, K0, K1;
-                double a00, a01, a10, a11, u00, u01, u10, u11;
+            if (st->pred_model == 2 && obs_is_dyn[i]) {
+                double Q4[16];
+                double qa2 = HARM_Q_ACC * HARM_Q_ACC;
+                int r, c, m;
+                memset(Q4, 0, sizeof(Q4));
+                Q4[0]  = qa2 * dt4 * 0.25;
+                Q4[1]  = qa2 * dt3 * 0.5;
+                Q4[4]  = qa2 * dt3 * 0.5;
+                Q4[5]  = qa2 * dt2;
+                Q4[10] = (HARM_Q_C * HARM_Q_C) * dt;
+                Q4[15] = (HARM_Q_W2 * HARM_Q_W2) * dt;
+                for (ax = 0; ax < 3; ++ax) {
+                    double xp[4], F4[16], FP[16], Pp[16], K[4], IKH[16], tmp[16], Pu[16];
+                    double innov, S;
+                    harmonic_step_and_jac(st->obs_harm_state[i][ax], dt, xp, F4);
+                    for (r = 0; r < 4; ++r) {
+                        for (c = 0; c < 4; ++c) {
+                            double sm = 0.0;
+                            for (m = 0; m < 4; ++m) sm += F4[r*4 + m] * st->obs_harm_cov[i][ax][m*4 + c];
+                            FP[r*4 + c] = sm;
+                        }
+                    }
+                    for (r = 0; r < 4; ++r) {
+                        for (c = 0; c < 4; ++c) {
+                            double sm = 0.0;
+                            for (m = 0; m < 4; ++m) sm += FP[r*4 + m] * F4[c*4 + m];
+                            Pp[r*4 + c] = sm + Q4[r*4 + c];
+                        }
+                    }
+                    innov = obs_pos_true[i][ax] - xp[0];
+                    S = Pp[0] + r_meas;
+                    if (S < 1.0e-12) S = 1.0e-12;
+                    for (r = 0; r < 4; ++r) K[r] = Pp[r*4 + 0] / S;
 
-                /* Predict */
-                p_p = p + dt * v;
-                v_p = v;
-                Pp00 = p00 + dt * (p10 + p01) + dt2 * p11 + q00;
-                Pp01 = p01 + dt * p11 + q01;
-                Pp10 = p10 + dt * p11 + q01;
-                Pp11 = p11 + q11;
+                    st->obs_harm_state[i][ax][0] = xp[0] + K[0] * innov;
+                    st->obs_harm_state[i][ax][1] = ccmpc_clamp(xp[1] + K[1] * innov, -3.5, 3.5);
+                    st->obs_harm_state[i][ax][2] = xp[2] + K[2] * innov;
+                    st->obs_harm_state[i][ax][3] = ccmpc_clamp(xp[3] + K[3] * innov, 0.0, 16.0);
 
-                /* Update (H = [1, 0]) */
-                innov = obs_pos_true[i][ax] - p_p;
-                S = Pp00 + r_meas;
-                if (S < 1.0e-12) S = 1.0e-12;
-                K0 = Pp00 / S;
-                K1 = Pp10 / S;
+                    /* Joseph-form 4x4 covariance update */
+                    for (r = 0; r < 4; ++r) {
+                        for (c = 0; c < 4; ++c) {
+                            IKH[r*4 + c] = (r == c ? 1.0 : 0.0) - (c == 0 ? K[r] : 0.0);
+                        }
+                    }
+                    for (r = 0; r < 4; ++r) {
+                        for (c = 0; c < 4; ++c) {
+                            double sm = 0.0;
+                            for (m = 0; m < 4; ++m) sm += IKH[r*4 + m] * Pp[m*4 + c];
+                            tmp[r*4 + c] = sm;
+                        }
+                    }
+                    for (r = 0; r < 4; ++r) {
+                        for (c = 0; c < 4; ++c) {
+                            double sm = 0.0;
+                            for (m = 0; m < 4; ++m) sm += tmp[r*4 + m] * IKH[c*4 + m];
+                            Pu[r*4 + c] = sm + K[r] * r_meas * K[c];
+                        }
+                    }
+                    for (r = 0; r < 4; ++r) {
+                        for (c = 0; c < 4; ++c) {
+                            st->obs_harm_cov[i][ax][r*4 + c] = 0.5 * (Pu[r*4 + c] + Pu[c*4 + r]) + (r == c ? 1.0e-12 : 0.0);
+                        }
+                    }
+                    st->obs_state6[i][ax]     = st->obs_harm_state[i][ax][0];
+                    st->obs_state6[i][3 + ax] = st->obs_harm_state[i][ax][1];
+                    st->obs_cov_ax[i][ax][0]  = st->obs_harm_cov[i][ax][0];
+                    st->obs_cov_ax[i][ax][1]  = st->obs_harm_cov[i][ax][1];
+                    st->obs_cov_ax[i][ax][2]  = st->obs_harm_cov[i][ax][4];
+                    st->obs_cov_ax[i][ax][3]  = st->obs_harm_cov[i][ax][5];
+                }
+            } else if (st->pred_model == 1 && obs_is_dyn[i]) {
+                double F3[9], Q3u[9];
+                singer_build_fq_unit(dt, SINGER_TAU_A, F3, Q3u);
+                for (ax = 0; ax < 3; ++ax) {
+                    double x0[3], xp[3], P0[9], FP[9], Pp[9], K[3], IKH[9], tmp[9], Pu[9];
+                    double v_ema, sig_a2, innov, S, a_sq;
+                    int r, c, m;
+                    v_ema = st->obs_singer_var_ema[i][ax];
+                    if (v_ema < SINGER_SIG_MIN * SINGER_SIG_MIN) v_ema = SINGER_SIG_MIN * SINGER_SIG_MIN;
+                    if (v_ema > SINGER_SIG_MAX * SINGER_SIG_MAX) v_ema = SINGER_SIG_MAX * SINGER_SIG_MAX;
+                    sig_a2 = v_ema;
 
-                st->obs_state6[i][ax] = p_p + K0 * innov;
-                st->obs_state6[i][3 + ax] = ccmpc_clamp(v_p + K1 * innov, -3.5, 3.5);
+                    x0[0] = st->obs_state6[i][ax];
+                    x0[1] = st->obs_state6[i][3 + ax];
+                    x0[2] = st->obs_acc[i][ax];
+                    for (r = 0; r < 9; ++r) P0[r] = st->obs_cov3_ax[i][ax][r];
 
-                /* Joseph-form covariance update */
-                a00 = (1.0 - K0) * Pp00;
-                a01 = (1.0 - K0) * Pp01;
-                a10 = -K1 * Pp00 + Pp10;
-                a11 = -K1 * Pp01 + Pp11;
+                    /* Predict: xp = F3 * x0, Pp = F3 * P0 * F3^T + sig_a2 * Q3u */
+                    for (r = 0; r < 3; ++r) {
+                        xp[r] = F3[r*3 + 0]*x0[0] + F3[r*3 + 1]*x0[1] + F3[r*3 + 2]*x0[2];
+                        for (c = 0; c < 3; ++c) {
+                            FP[r*3 + c] = F3[r*3 + 0]*P0[0*3 + c] + F3[r*3 + 1]*P0[1*3 + c] + F3[r*3 + 2]*P0[2*3 + c];
+                        }
+                    }
+                    for (r = 0; r < 3; ++r) {
+                        for (c = 0; c < 3; ++c) {
+                            Pp[r*3 + c] = FP[r*3 + 0]*F3[c*3 + 0] + FP[r*3 + 1]*F3[c*3 + 1] + FP[r*3 + 2]*F3[c*3 + 2]
+                                        + sig_a2 * Q3u[r*3 + c];
+                        }
+                    }
 
-                u00 = a00 * (1.0 - K0) + K0 * r_meas * K0;
-                u01 = a00 * (-K1) + a01 + K0 * r_meas * K1;
-                u10 = a10 * (1.0 - K0) + K1 * r_meas * K0;
-                u11 = a10 * (-K1) + a11 + K1 * r_meas * K1;
+                    /* Update (H = [1, 0, 0]) */
+                    innov = obs_pos_true[i][ax] - xp[0];
+                    S = Pp[0] + r_meas;
+                    if (S < 1.0e-12) S = 1.0e-12;
+                    K[0] = Pp[0] / S;
+                    K[1] = Pp[3] / S;
+                    K[2] = Pp[6] / S;
 
-                st->obs_cov_ax[i][ax][0] = u00 + 1.0e-12;
-                st->obs_cov_ax[i][ax][1] = 0.5 * (u01 + u10);
-                st->obs_cov_ax[i][ax][2] = st->obs_cov_ax[i][ax][1];
-                st->obs_cov_ax[i][ax][3] = u11 + 1.0e-12;
+                    st->obs_state6[i][ax]     = xp[0] + K[0] * innov;
+                    st->obs_state6[i][3 + ax] = ccmpc_clamp(xp[1] + K[1] * innov, -3.5, 3.5);
+                    st->obs_acc[i][ax]        = ccmpc_clamp(xp[2] + K[2] * innov, -8.0, 8.0);
+
+                    /* Joseph-form covariance update */
+                    for (r = 0; r < 3; ++r) {
+                        for (c = 0; c < 3; ++c) {
+                            IKH[r*3 + c] = (r == c ? 1.0 : 0.0) - (c == 0 ? K[r] : 0.0);
+                        }
+                    }
+                    for (r = 0; r < 3; ++r) {
+                        for (c = 0; c < 3; ++c) {
+                            double sm = 0.0;
+                            for (m = 0; m < 3; ++m) sm += IKH[r*3 + m] * Pp[m*3 + c];
+                            tmp[r*3 + c] = sm;
+                        }
+                    }
+                    for (r = 0; r < 3; ++r) {
+                        for (c = 0; c < 3; ++c) {
+                            double sm = 0.0;
+                            for (m = 0; m < 3; ++m) sm += tmp[r*3 + m] * IKH[c*3 + m];
+                            Pu[r*3 + c] = sm + K[r] * r_meas * K[c];
+                        }
+                    }
+                    for (r = 0; r < 3; ++r) {
+                        for (c = 0; c < 3; ++c) {
+                            st->obs_cov3_ax[i][ax][r*3 + c] = 0.5 * (Pu[r*3 + c] + Pu[c*3 + r]) + (r == c ? 1.0e-12 : 0.0);
+                        }
+                    }
+
+                    /* Online Bayesian second moment EMA: E[a^2 | z] = a_hat^2 + P_aa */
+                    a_sq = st->obs_acc[i][ax] * st->obs_acc[i][ax] + st->obs_cov3_ax[i][ax][8];
+                    st->obs_singer_var_ema[i][ax] = 0.94 * st->obs_singer_var_ema[i][ax] + 0.06 * a_sq;
+
+                    /* Mirror top-left 2x2 into obs_cov_ax for backward compatibility */
+                    st->obs_cov_ax[i][ax][0] = st->obs_cov3_ax[i][ax][0];
+                    st->obs_cov_ax[i][ax][1] = st->obs_cov3_ax[i][ax][1];
+                    st->obs_cov_ax[i][ax][2] = st->obs_cov3_ax[i][ax][3];
+                    st->obs_cov_ax[i][ax][3] = st->obs_cov3_ax[i][ax][4];
+                }
+            } else {
+                double sigma_a = obs_is_dyn[i] ? 0.60 : 0.05;
+                double q_acc = sigma_a * sigma_a;
+                double q00 = q_acc * dt4 * 0.25;
+                double q01 = q_acc * dt3 * 0.5;
+                double q11 = q_acc * dt2;
+                for (ax = 0; ax < 3; ++ax) {
+                    double p = st->obs_state6[i][ax];
+                    double v = st->obs_state6[i][3 + ax];
+                    double p00 = st->obs_cov_ax[i][ax][0];
+                    double p01 = st->obs_cov_ax[i][ax][1];
+                    double p10 = st->obs_cov_ax[i][ax][2];
+                    double p11 = st->obs_cov_ax[i][ax][3];
+                    double p_p, v_p, Pp00, Pp01, Pp10, Pp11;
+                    double innov, S, K0, K1;
+                    double a00, a01, a10, a11, u00, u01, u10, u11;
+
+                    /* Predict */
+                    p_p = p + dt * v;
+                    v_p = v;
+                    Pp00 = p00 + dt * (p10 + p01) + dt2 * p11 + q00;
+                    Pp01 = p01 + dt * p11 + q01;
+                    Pp10 = p10 + dt * p11 + q01;
+                    Pp11 = p11 + q11;
+
+                    /* Update (H = [1, 0]) */
+                    innov = obs_pos_true[i][ax] - p_p;
+                    S = Pp00 + r_meas;
+                    if (S < 1.0e-12) S = 1.0e-12;
+                    K0 = Pp00 / S;
+                    K1 = Pp10 / S;
+
+                    st->obs_state6[i][ax] = p_p + K0 * innov;
+                    st->obs_state6[i][3 + ax] = ccmpc_clamp(v_p + K1 * innov, -3.5, 3.5);
+
+                    /* Joseph-form covariance update */
+                    a00 = (1.0 - K0) * Pp00;
+                    a01 = (1.0 - K0) * Pp01;
+                    a10 = -K1 * Pp00 + Pp10;
+                    a11 = -K1 * Pp01 + Pp11;
+
+                    u00 = a00 * (1.0 - K0) + K0 * r_meas * K0;
+                    u01 = a00 * (-K1) + a01 + K0 * r_meas * K1;
+                    u10 = a10 * (1.0 - K0) + K1 * r_meas * K0;
+                    u11 = a10 * (-K1) + a11 + K1 * r_meas * K1;
+
+                    st->obs_cov_ax[i][ax][0] = u00 + 1.0e-12;
+                    st->obs_cov_ax[i][ax][1] = 0.5 * (u01 + u10);
+                    st->obs_cov_ax[i][ax][2] = st->obs_cov_ax[i][ax][1];
+                    st->obs_cov_ax[i][ax][3] = u11 + 1.0e-12;
+                }
             }
         }
     } else {

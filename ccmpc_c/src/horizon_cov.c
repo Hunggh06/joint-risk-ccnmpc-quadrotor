@@ -4,6 +4,75 @@
 #include <math.h>
 #include <string.h>
 
+#define HORIZON_SINGER_TAU_A 0.45
+#define HORIZON_HARM_Q_ACC   0.15
+#define HORIZON_HARM_Q_C     0.01
+#define HORIZON_HARM_Q_W2    0.05
+
+static void horizon_harm_step_and_jac(const double x[4], double dt, double xn[4], double F[16]) {
+    double p = x[0], v = x[1], c = x[2];
+    double w2 = ccmpc_clamp(x[3], 0.0, 16.0);
+    double dp = p - c;
+    int r;
+    for (r = 0; r < 16; ++r) F[r] = 0.0;
+    F[10] = 1.0;
+    F[15] = 1.0;
+    if (w2 < 1.0e-6) {
+        double dt2 = dt * dt;
+        xn[0] = p + v * dt - 0.5 * w2 * dp * dt2;
+        xn[1] = v - w2 * dp * dt;
+        xn[2] = c;
+        xn[3] = w2;
+        F[0] = 1.0 - 0.5 * w2 * dt2; F[1] = dt;  F[2] = 0.5 * w2 * dt2; F[3] = -0.5 * dp * dt2;
+        F[4] = -w2 * dt;             F[5] = 1.0; F[6] = w2 * dt;        F[7] = -dp * dt;
+    } else {
+        double w = sqrt(w2);
+        double wt = w * dt;
+        double cw = cos(wt);
+        double sw = sin(wt);
+        double sw_w = sw / w;
+        double dp_dw = -dp * dt * sw + v * (dt * cw / w - sw / w2);
+        double dv_dw = -dp * (sw + wt * cw) - v * dt * sw;
+        double inv_2w = 0.5 / w;
+        xn[0] = c + dp * cw + v * sw_w;
+        xn[1] = -dp * w * sw + v * cw;
+        xn[2] = c;
+        xn[3] = w2;
+        F[0] = cw;      F[1] = sw_w; F[2] = 1.0 - cw; F[3] = dp_dw * inv_2w;
+        F[4] = -w * sw; F[5] = cw;   F[6] = w * sw;   F[7] = dv_dw * inv_2w;
+    }
+}
+
+static void horizon_singer_fq_unit(double dt, double tau_a, double F[9], double Q_unit[9]) {
+    double alpha = 1.0 / tau_a;
+    double ad = alpha * dt;
+    double ea = exp(-ad);
+    double ea2 = exp(-2.0 * ad);
+    double a2 = alpha * alpha;
+    double a3 = a2 * alpha;
+    double a4 = a3 * alpha;
+    double a5 = a4 * alpha;
+    double ad2 = ad * ad;
+    double ad3 = ad2 * ad;
+    double scale = 2.0 * alpha;
+    double q11, q12, q13, q22, q23, q33;
+
+    F[0] = 1.0; F[1] = dt;  F[2] = (ad - 1.0 + ea) / a2;
+    F[3] = 0.0; F[4] = 1.0; F[5] = (1.0 - ea) / alpha;
+    F[6] = 0.0; F[7] = 0.0; F[8] = ea;
+
+    q11 = (1.0 - ea2 + 2.0*ad + (2.0/3.0)*ad3 - 2.0*ad2 - 4.0*ad*ea) / (2.0 * a5);
+    q12 = (ea2 + 1.0 - 2.0*ea + 2.0*ad*ea - 2.0*ad + ad2) / (2.0 * a4);
+    q13 = (1.0 - ea2 - 2.0*ad*ea) / (2.0 * a3);
+    q22 = (4.0*ea - 3.0 - ea2 + 2.0*ad) / (2.0 * a3);
+    q23 = (ea2 + 1.0 - 2.0*ea) / (2.0 * a2);
+    q33 = (1.0 - ea2) / (2.0 * alpha);
+
+    Q_unit[0] = scale * q11; Q_unit[1] = scale * q12; Q_unit[2] = scale * q13;
+    Q_unit[3] = scale * q12; Q_unit[4] = scale * q22; Q_unit[5] = scale * q23;
+    Q_unit[6] = scale * q13; Q_unit[7] = scale * q23; Q_unit[8] = scale * q33;
+}
+
 static void fallback_dir_3x3(const double Cw[9], double nw_out[3]) {
     double A[3][3], V[3][3];
     int r, c, sweep, p, q, best_i;
@@ -238,10 +307,57 @@ void horizon_predict_and_project(
         ctx->all_s_mat[m][7] = 0.0;
         ctx->all_s_mat[m][8] = d2;
 
-        for (k = 0; k < CCMPC_STEPS; ++k) {
-            double tk = (double)k * dt;
+        if (beliefs[m].use_harmonic) {
+            double xh[3][4];
             for (j = 0; j < 3; ++j) {
-                ctx->all_means[m][k][j] = beliefs[m].mean6[j] + tk * v[j];
+                int q;
+                for (q = 0; q < 4; ++q) xh[j][q] = beliefs[m].harm_state[j][q];
+            }
+            for (k = 0; k < CCMPC_STEPS; ++k) {
+                for (j = 0; j < 3; ++j) {
+                    ctx->all_means[m][k][j] = xh[j][0];
+                }
+                if (k < CCMPC_STEPS - 1) {
+                    for (j = 0; j < 3; ++j) {
+                        double xn[4], Ftmp[16];
+                        int q;
+                        horizon_harm_step_and_jac(xh[j], dt, xn, Ftmp);
+                        xn[1] = ccmpc_clamp(xn[1], -3.5, 3.5);
+                        for (q = 0; q < 4; ++q) xh[j][q] = xn[q];
+                    }
+                }
+            }
+        } else if (beliefs[m].use_singer) {
+            double F3[9], Q3u[9];
+            double pk[3], vk[3], ak[3];
+            horizon_singer_fq_unit(dt, HORIZON_SINGER_TAU_A, F3, Q3u);
+            (void)Q3u;
+            for (j = 0; j < 3; ++j) {
+                pk[j] = beliefs[m].mean6[j];
+                vk[j] = v[j];
+                ak[j] = beliefs[m].acc[j];
+            }
+            for (k = 0; k < CCMPC_STEPS; ++k) {
+                for (j = 0; j < 3; ++j) {
+                    ctx->all_means[m][k][j] = pk[j];
+                }
+                if (k < CCMPC_STEPS - 1) {
+                    for (j = 0; j < 3; ++j) {
+                        double pn = F3[0]*pk[j] + F3[1]*vk[j] + F3[2]*ak[j];
+                        double vn_j = F3[3]*pk[j] + F3[4]*vk[j] + F3[5]*ak[j];
+                        double an = F3[6]*pk[j] + F3[7]*vk[j] + F3[8]*ak[j];
+                        pk[j] = pn;
+                        vk[j] = ccmpc_clamp(vn_j, -3.5, 3.5);
+                        ak[j] = an;
+                    }
+                }
+            }
+        } else {
+            for (k = 0; k < CCMPC_STEPS; ++k) {
+                double tk = (double)k * dt;
+                for (j = 0; j < 3; ++j) {
+                    ctx->all_means[m][k][j] = beliefs[m].mean6[j] + tk * v[j];
+                }
             }
         }
     }
@@ -458,6 +574,37 @@ void horizon_predict_and_project(
             }
         }
 
+        {
+            int use_singer_slot = beliefs[m_idx].use_singer;
+            int use_harm_slot = beliefs[m_idx].use_harmonic;
+            double F3s[9], Q3us[9], P3s[3][9], sig_a2_s[3];
+            double xh_s[3][4], P4s[3][16], Q4s[16];
+            if (use_harm_slot) {
+                int ax_i;
+                double qa2 = HORIZON_HARM_Q_ACC * HORIZON_HARM_Q_ACC;
+                memset(Q4s, 0, sizeof(Q4s));
+                Q4s[0]  = qa2 * dt4 * 0.25;
+                Q4s[1]  = qa2 * dt3 * 0.5;
+                Q4s[4]  = qa2 * dt3 * 0.5;
+                Q4s[5]  = qa2 * dt2;
+                Q4s[10] = (HORIZON_HARM_Q_C * HORIZON_HARM_Q_C) * dt;
+                Q4s[15] = (HORIZON_HARM_Q_W2 * HORIZON_HARM_Q_W2) * dt;
+                for (ax_i = 0; ax_i < 3; ++ax_i) {
+                    for (j = 0; j < 4; ++j) xh_s[ax_i][j] = beliefs[m_idx].harm_state[ax_i][j];
+                    for (j = 0; j < 16; ++j) P4s[ax_i][j] = beliefs[m_idx].harm_cov[ax_i][j];
+                }
+            } else if (use_singer_slot) {
+                int ax_i;
+                horizon_singer_fq_unit(dt, HORIZON_SINGER_TAU_A, F3s, Q3us);
+                for (ax_i = 0; ax_i < 3; ++ax_i) {
+                    double sa = beliefs[m_idx].singer_sig_a[ax_i];
+                    sig_a2_s[ax_i] = sa * sa;
+                    for (j = 0; j < 9; ++j) {
+                        P3s[ax_i][j] = beliefs[m_idx].cov3_ax[ax_i][j];
+                    }
+                }
+            }
+
         for (k = 0; k < CCMPC_STEPS; ++k) {
             const double *S = ctx->slot_s_mat[s];
             double dx[3], yk[3], ynorm, nw[3], zv[3], sig_w2 = 0.0;
@@ -469,10 +616,29 @@ void horizon_predict_and_project(
             yk[0] = S[0]*dx[0] + S[1]*dx[1] + S[2]*dx[2];
             yk[1] = S[3]*dx[0] + S[4]*dx[1] + S[5]*dx[2];
             yk[2] = S[6]*dx[0] + S[7]*dx[1] + S[8]*dx[2];
-            for (r = 0; r < 3; ++r) {
-                for (c = 0; c < 3; ++c) {
-                    P_rel[r][c] = 0.5 * (ctx->P_veh_pos[k][r*3 + c] + ctx->P_veh_pos[k][c*3 + r]
-                                       + Po[r*6 + c] + Po[c*6 + r]);
+            if (use_harm_slot) {
+                for (r = 0; r < 3; ++r) {
+                    for (c = 0; c < 3; ++c) {
+                        double po_rc = (r == c) ? P4s[r][0] : 0.0;
+                        ctx->slot_Po_pos[k][s][r*3 + c] = po_rc;
+                        P_rel[r][c] = 0.5 * (ctx->P_veh_pos[k][r*3 + c] + ctx->P_veh_pos[k][c*3 + r]) + po_rc;
+                    }
+                }
+            } else if (use_singer_slot) {
+                for (r = 0; r < 3; ++r) {
+                    for (c = 0; c < 3; ++c) {
+                        double po_rc = (r == c) ? P3s[r][0] : 0.0;
+                        ctx->slot_Po_pos[k][s][r*3 + c] = po_rc;
+                        P_rel[r][c] = 0.5 * (ctx->P_veh_pos[k][r*3 + c] + ctx->P_veh_pos[k][c*3 + r]) + po_rc;
+                    }
+                }
+            } else {
+                for (r = 0; r < 3; ++r) {
+                    for (c = 0; c < 3; ++c) {
+                        double po_rc = 0.5 * (Po[r*6 + c] + Po[c*6 + r]);
+                        ctx->slot_Po_pos[k][s][r*3 + c] = po_rc;
+                        P_rel[r][c] = 0.5 * (ctx->P_veh_pos[k][r*3 + c] + ctx->P_veh_pos[k][c*3 + r]) + po_rc;
+                    }
                 }
             }
 
@@ -507,20 +673,76 @@ void horizon_predict_and_project(
             ctx->slot_sigma_w[k][s] = sqrt(sig_w2 > 1.0e-12 ? sig_w2 : 1.0e-12);
 
             if (k == CCMPC_STEPS - 1) break;
-            for (r = 0; r < 6; ++r) {
-                for (c = 0; c < 6; ++c) {
-                    double sum = 0.0;
-                    for (j = 0; j < 6; ++j) sum += F6[r*6 + j] * Po[j*6 + c];
-                    FP[r*6 + c] = sum;
+            if (use_harm_slot) {
+                int ax_i;
+                for (ax_i = 0; ax_i < 3; ++ax_i) {
+                    double xn[4], F4[16], FP4[16], Pn4[16];
+                    int q;
+                    horizon_harm_step_and_jac(xh_s[ax_i], dt, xn, F4);
+                    xn[1] = ccmpc_clamp(xn[1], -3.5, 3.5);
+                    for (q = 0; q < 4; ++q) xh_s[ax_i][q] = xn[q];
+                    for (r = 0; r < 4; ++r) {
+                        for (c = 0; c < 4; ++c) {
+                            double sm = 0.0;
+                            for (j = 0; j < 4; ++j) sm += F4[r*4 + j] * P4s[ax_i][j*4 + c];
+                            FP4[r*4 + c] = sm;
+                        }
+                    }
+                    for (r = 0; r < 4; ++r) {
+                        for (c = 0; c < 4; ++c) {
+                            double sm = 0.0;
+                            for (j = 0; j < 4; ++j) sm += FP4[r*4 + j] * F4[c*4 + j];
+                            Pn4[r*4 + c] = sm + Q4s[r*4 + c];
+                        }
+                    }
+                    for (r = 0; r < 4; ++r) {
+                        for (c = 0; c < 4; ++c) {
+                            P4s[ax_i][r*4 + c] = 0.5 * (Pn4[r*4 + c] + Pn4[c*4 + r]);
+                        }
+                    }
+                }
+            } else if (use_singer_slot) {
+                int ax_i;
+                for (ax_i = 0; ax_i < 3; ++ax_i) {
+                    double FP3[9], Pn3[9];
+                    for (r = 0; r < 3; ++r) {
+                        for (c = 0; c < 3; ++c) {
+                            FP3[r*3 + c] = F3s[r*3 + 0]*P3s[ax_i][0*3 + c]
+                                         + F3s[r*3 + 1]*P3s[ax_i][1*3 + c]
+                                         + F3s[r*3 + 2]*P3s[ax_i][2*3 + c];
+                        }
+                    }
+                    for (r = 0; r < 3; ++r) {
+                        for (c = 0; c < 3; ++c) {
+                            Pn3[r*3 + c] = FP3[r*3 + 0]*F3s[c*3 + 0]
+                                         + FP3[r*3 + 1]*F3s[c*3 + 1]
+                                         + FP3[r*3 + 2]*F3s[c*3 + 2]
+                                         + sig_a2_s[ax_i] * Q3us[r*3 + c];
+                        }
+                    }
+                    for (r = 0; r < 3; ++r) {
+                        for (c = 0; c < 3; ++c) {
+                            P3s[ax_i][r*3 + c] = 0.5 * (Pn3[r*3 + c] + Pn3[c*3 + r]);
+                        }
+                    }
+                }
+            } else {
+                for (r = 0; r < 6; ++r) {
+                    for (c = 0; c < 6; ++c) {
+                        double sum = 0.0;
+                        for (j = 0; j < 6; ++j) sum += F6[r*6 + j] * Po[j*6 + c];
+                        FP[r*6 + c] = sum;
+                    }
+                }
+                for (r = 0; r < 6; ++r) {
+                    for (c = 0; c < 6; ++c) {
+                        double sum = 0.0;
+                        for (j = 0; j < 6; ++j) sum += FP[r*6 + j] * F6[c*6 + j];
+                        Po[r*6 + c] = 0.5 * (sum + Q6[r*6 + c]) + 0.5 * (sum + Q6[c*6 + r]);
+                    }
                 }
             }
-            for (r = 0; r < 6; ++r) {
-                for (c = 0; c < 6; ++c) {
-                    double sum = 0.0;
-                    for (j = 0; j < 6; ++j) sum += FP[r*6 + j] * F6[c*6 + j];
-                    Po[r*6 + c] = 0.5 * (sum + Q6[r*6 + c]) + 0.5 * (sum + Q6[c*6 + r]);
-                }
-            }
+        }
         }
     }
 

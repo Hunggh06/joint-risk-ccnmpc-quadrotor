@@ -32,6 +32,7 @@ CCMPC_API CcmpcController* ccmpc_create(void) {
     double obs0[CCMPC_N_OBS][3];
     if (!ctrl) return NULL;
     ctrl->smc_enabled = 1;
+    joint_nmpc_init(&ctrl->nmpc);
     env_get_start_state(ctrl->x_start);
     env_get_goal_state(ctrl->goal_state);
     env_get_obs_pos_true(0.0, obs0);
@@ -45,9 +46,13 @@ CCMPC_API void ccmpc_destroy(CcmpcController *ctrl) {
 
 CCMPC_API void ccmpc_set_risk_mode(CcmpcController *ctrl, int risk_mode) {
     if (!ctrl) return;
-    ctrl->nmpc.risk_mode = (risk_mode == CCMPC_RISK_MODE_UNIFORM)
-        ? CCMPC_RISK_MODE_UNIFORM
-        : CCMPC_RISK_MODE_OPTIMIZED;
+    if (risk_mode == CCMPC_RISK_MODE_UNIFORM) {
+        ctrl->nmpc.risk_mode = CCMPC_RISK_MODE_UNIFORM;
+    } else if (risk_mode == CCMPC_RISK_MODE_IRA) {
+        ctrl->nmpc.risk_mode = CCMPC_RISK_MODE_IRA;
+    } else {
+        ctrl->nmpc.risk_mode = CCMPC_RISK_MODE_OPTIMIZED;
+    }
 }
 
 CCMPC_API int ccmpc_get_risk_mode(const CcmpcController *ctrl) {
@@ -72,10 +77,28 @@ CCMPC_API void ccmpc_reset(CcmpcController *ctrl,
     double obs0[CCMPC_N_OBS][3];
     int saved_mode;
     int saved_smc;
+    int saved_oracle;
+    int saved_pred_model;
+    double saved_dmax;
+    int saved_apf, saved_hom, saved_fov, saved_prob, saved_dist;
+    int saved_al, saved_fg, saved_psf_h;
+    double saved_cw;
     int i, j;
     if (!ctrl) return;
     saved_mode = ctrl->nmpc.risk_mode;
     saved_smc = ctrl->smc_enabled;
+    saved_oracle = ctrl->oracle_pred_enabled;
+    saved_pred_model = ctrl->perc.pred_model;
+    saved_dmax = ctrl->nmpc.delta_max_override;
+    saved_apf = ctrl->nmpc.enable_apf;
+    saved_hom = ctrl->nmpc.enable_homotopy;
+    saved_fov = ctrl->nmpc.enable_fov;
+    saved_prob = ctrl->nmpc.enable_prob_penalty;
+    saved_dist = ctrl->nmpc.enable_dist_penalty;
+    saved_al = ctrl->nmpc.enable_al;
+    saved_fg = ctrl->nmpc.enable_feas_gate;
+    saved_psf_h = ctrl->nmpc.psf_horizon_steps;
+    saved_cw = ctrl->nmpc.core_weight_override;
     if (x0_13) {
         for (i = 0; i < CCMPC_NX; ++i) x0[i] = x0_13[i];
     } else {
@@ -96,9 +119,32 @@ CCMPC_API void ccmpc_reset(CcmpcController *ctrl,
     perception_init(&ctrl->perc, x0, obs0);
     joint_nmpc_init(&ctrl->nmpc);
     ctrl->nmpc.risk_mode = saved_mode;
+    ctrl->nmpc.delta_max_override = saved_dmax;
+    ctrl->nmpc.enable_apf = saved_apf;
+    ctrl->nmpc.enable_homotopy = saved_hom;
+    ctrl->nmpc.enable_fov = saved_fov;
+    ctrl->nmpc.enable_prob_penalty = saved_prob;
+    ctrl->nmpc.enable_dist_penalty = saved_dist;
+    ctrl->nmpc.enable_al = saved_al;
+    ctrl->nmpc.enable_feas_gate = saved_fg;
+    ctrl->nmpc.psf_horizon_steps = saved_psf_h;
+    ctrl->nmpc.core_weight_override = saved_cw;
     ctrl->smc_enabled = saved_smc;
+    ctrl->oracle_pred_enabled = saved_oracle;
+    ctrl->perc.pred_model = saved_pred_model;
     smc_init(&ctrl->smc, x0);
 }
+
+extern void joint_nmpc_enforce_post_smc_feasibility(
+    CcmpcNmpcState *st,
+    const CcmpcHorizonContext *hctx,
+    const double x_hat[CCMPC_NX],
+    const double u_nmpc[CCMPC_NU],
+    double u_cmd[CCMPC_NU],
+    double x_ref_next[CCMPC_NX],
+    double *sum_actual_risk_io,
+    int *is_safe_io
+);
 
 CCMPC_API void ccmpc_step(CcmpcController *ctrl,
                           const double *x_true_13,
@@ -128,6 +174,24 @@ CCMPC_API void ccmpc_step(CcmpcController *ctrl,
                                 seed_states, ctrl->horizon.slot_track_id,
                                 &ctrl->horizon);
 
+    /* Diagnostic Oracle Prediction: replace ONLY predicted obstacle mean with exact future position */
+    if (ctrl->oracle_pred_enabled) {
+        double t_cur = (double)ctrl->step_count * CCMPC_MPC_DT;
+        double obs_fut[CCMPC_N_OBS][3];
+        int k_or, s_or;
+        for (k_or = 0; k_or < CCMPC_STEPS; ++k_or) {
+            env_get_obs_pos_true(t_cur + (double)k_or * CCMPC_MPC_DT, obs_fut);
+            for (s_or = 0; s_or < CCMPC_K_SLOTS; ++s_or) {
+                int tid = ctrl->horizon.slot_track_id[s_or];
+                if (ctrl->horizon.slot_active[s_or] && tid >= 1 && tid <= CCMPC_N_OBS) {
+                    ctrl->horizon.slot_pred[s_or][k_or][0] = obs_fut[tid - 1][0];
+                    ctrl->horizon.slot_pred[s_or][k_or][1] = obs_fut[tid - 1][1];
+                    ctrl->horizon.slot_pred[s_or][k_or][2] = obs_fut[tid - 1][2];
+                }
+            }
+        }
+    }
+
     /* Stage 4: Joint NMPC with Linearized 5-Plane FOV, Tilt, & Optimized / Uniform */
     joint_nmpc_step(&ctrl->nmpc, ctrl->goal_state, &ctrl->horizon, ctrl->perc.x_hat,
                     out->u_nmpc, out->x_ref_next,
@@ -147,6 +211,18 @@ CCMPC_API void ccmpc_step(CcmpcController *ctrl,
         }
         out->s_norm_smc = 0.0;
         /* Keep SMC reference delayed state synchronized */
+        for (j = 0; j < CCMPC_NX; ++j) ctrl->smc.x_ref_prev[j] = out->x_ref_next[j];
+    }
+
+    /* Stage 5b: Unified Post-SMC Feasibility Check & Verified Dynamic-Obstacle Fallback */
+    if (ctrl->nmpc.enable_feas_gate) {
+        double t_fg0 = ccmpc_now_ms();
+        joint_nmpc_enforce_post_smc_feasibility(
+            &ctrl->nmpc, &ctrl->horizon, ctrl->perc.x_hat,
+            out->u_nmpc, out->u_cmd, out->x_ref_next,
+            &out->sum_actual_risk, &out->is_safe
+        );
+        out->solve_time_ms += (ccmpc_now_ms() - t_fg0);
         for (j = 0; j < CCMPC_NX; ++j) ctrl->smc.x_ref_prev[j] = out->x_ref_next[j];
     }
 
@@ -223,4 +299,251 @@ CCMPC_API void ccmpc_set_scenario(int scenario_id) {
 
 CCMPC_API int ccmpc_get_scenario(void) {
     return env_get_scenario();
+}
+
+CCMPC_API void ccmpc_set_delta_max(CcmpcController *ctrl, double delta_max) {
+    if (!ctrl) return;
+    if (delta_max > 0.0 && delta_max < 0.5) {
+        ctrl->nmpc.delta_max_override = delta_max;
+    } else {
+        ctrl->nmpc.delta_max_override = 0.0;
+    }
+}
+
+CCMPC_API double ccmpc_get_delta_max(const CcmpcController *ctrl) {
+    if (!ctrl || ctrl->nmpc.delta_max_override <= 0.0) return CCMPC_DELTA_MAX;
+    return ctrl->nmpc.delta_max_override;
+}
+
+CCMPC_API double ccmpc_get_kkt_residual(const CcmpcController *ctrl) {
+    if (!ctrl) return 0.0;
+    return ctrl->nmpc.last_kkt_residual;
+}
+
+CCMPC_API void ccmpc_set_ablation(
+    CcmpcController *ctrl,
+    int enable_apf,
+    int enable_homotopy,
+    int enable_fov,
+    int enable_prob_penalty,
+    int enable_dist_penalty,
+    double core_weight_override
+) {
+    if (!ctrl) return;
+    ctrl->nmpc.enable_apf = enable_apf ? 1 : 0;
+    ctrl->nmpc.enable_homotopy = enable_homotopy ? 1 : 0;
+    ctrl->nmpc.enable_fov = enable_fov ? 1 : 0;
+    ctrl->nmpc.enable_prob_penalty = enable_prob_penalty ? 1 : 0;
+    ctrl->nmpc.enable_dist_penalty = enable_dist_penalty ? 1 : 0;
+    ctrl->nmpc.core_weight_override = core_weight_override;
+}
+
+CCMPC_API void ccmpc_set_al_feas(
+    CcmpcController *ctrl,
+    int enable_al,
+    int enable_feas_gate
+) {
+    if (!ctrl) return;
+    ctrl->nmpc.enable_al = enable_al ? 1 : 0;
+    ctrl->nmpc.enable_feas_gate = enable_feas_gate ? 1 : 0;
+}
+
+CCMPC_API void ccmpc_set_psf_horizon(CcmpcController *ctrl, int psf_horizon_steps) {
+    if (!ctrl) return;
+    ctrl->nmpc.psf_horizon_steps = (psf_horizon_steps > 0) ? psf_horizon_steps : 0;
+}
+
+CCMPC_API void ccmpc_get_feas_diag(
+    const CcmpcController *ctrl,
+    double *max_indiv_cc_res,
+    double *agg_risk_viol,
+    double *budget_viol,
+    double *kkt_res,
+    int *fallback_active
+) {
+    if (!ctrl) return;
+    if (max_indiv_cc_res) *max_indiv_cc_res = ctrl->nmpc.last_max_indiv_cc_res;
+    if (agg_risk_viol) *agg_risk_viol = ctrl->nmpc.last_agg_risk_viol;
+    if (budget_viol) *budget_viol = ctrl->nmpc.last_budget_viol;
+    if (kkt_res) *kkt_res = ctrl->nmpc.last_kkt_residual;
+    if (fallback_active) *fallback_active = ctrl->nmpc.last_fallback_active;
+}
+
+CCMPC_API void ccmpc_set_oracle_pred(CcmpcController *ctrl, int enabled) {
+    if (!ctrl) return;
+    ctrl->oracle_pred_enabled = enabled ? 1 : 0;
+}
+
+CCMPC_API void ccmpc_set_pred_model(CcmpcController *ctrl, int model_id) {
+    if (!ctrl) return;
+    ctrl->perc.pred_model = (model_id >= 0 && model_id <= 2) ? model_id : 0;
+}
+
+CCMPC_API void ccmpc_set_obs_motion_profile(int profile_id) {
+    env_set_obs_motion_profile(profile_id);
+}
+
+CCMPC_API void ccmpc_get_gate_diag(
+    const CcmpcController *ctrl,
+    double *pre_gate_cv,
+    double *post_smc_cv,
+    double *post_fb_cv,
+    double *final_cv,
+    double *pre_gate_sump,
+    double *post_smc_sump,
+    double *final_sump,
+    int *gate_action
+) {
+    if (!ctrl) return;
+    if (pre_gate_cv) *pre_gate_cv = ctrl->nmpc.diag_pre_gate_cv;
+    if (post_smc_cv) *post_smc_cv = ctrl->nmpc.diag_post_smc_cv;
+    if (post_fb_cv) *post_fb_cv = ctrl->nmpc.diag_post_fb_cv;
+    if (final_cv) *final_cv = ctrl->nmpc.diag_final_cv;
+    if (pre_gate_sump) *pre_gate_sump = ctrl->nmpc.diag_pre_gate_sump;
+    if (post_smc_sump) *post_smc_sump = ctrl->nmpc.diag_post_smc_sump;
+    if (final_sump) *final_sump = ctrl->nmpc.diag_final_sump;
+    if (gate_action) *gate_action = ctrl->nmpc.diag_gate_action;
+}
+
+CCMPC_API void ccmpc_get_phase1_diag(
+    const CcmpcController *ctrl,
+    double *step_viol_smc_20,
+    double *step_viol_nmpc_20,
+    int *direct_feas_smc,
+    int *direct_feas_nmpc,
+    int *direct_feas_smc_tn,
+    int *direct_feas_nmpc_tn,
+    double *sigma_rel_diff_max
+) {
+    int k;
+    if (!ctrl) return;
+    if (step_viol_smc_20) {
+        for (k = 0; k < CCMPC_HORIZON; ++k) step_viol_smc_20[k] = ctrl->nmpc.diag_step_viol_smc[k];
+    }
+    if (step_viol_nmpc_20) {
+        for (k = 0; k < CCMPC_HORIZON; ++k) step_viol_nmpc_20[k] = ctrl->nmpc.diag_step_viol_nmpc[k];
+    }
+    if (direct_feas_smc) *direct_feas_smc = ctrl->nmpc.diag_direct_feas_smc;
+    if (direct_feas_nmpc) *direct_feas_nmpc = ctrl->nmpc.diag_direct_feas_nmpc;
+    if (direct_feas_smc_tn) *direct_feas_smc_tn = ctrl->nmpc.diag_direct_feas_smc_tn;
+    if (direct_feas_nmpc_tn) *direct_feas_nmpc_tn = ctrl->nmpc.diag_direct_feas_nmpc_tn;
+    if (sigma_rel_diff_max) *sigma_rel_diff_max = ctrl->nmpc.diag_sigma_rel_diff_max;
+}
+
+CCMPC_API void ccmpc_diagnose_last_state(
+    const CcmpcController *ctrl,
+    int risk_mode_override,
+    double *cost_6,
+    double *grad_raw_6,
+    double *grad_scaled_6,
+    double *delta_20x10_out
+) {
+    CcmpcCostDiag diag;
+    double delta_tmp[CCMPC_HORIZON][CCMPC_K_SLOTS];
+    int i, k, s;
+    if (!ctrl) return;
+    joint_nmpc_diagnose_components(
+        &ctrl->nmpc, ctrl->goal_state, &ctrl->horizon, ctrl->perc.x_hat,
+        ctrl->nmpc.U_prev, risk_mode_override, &diag, delta_tmp
+    );
+    for (i = 0; i < 6; ++i) {
+        if (cost_6) cost_6[i] = diag.cost[i];
+        if (grad_raw_6) grad_raw_6[i] = diag.grad_norm_raw[i];
+        if (grad_scaled_6) grad_scaled_6[i] = diag.grad_norm_scaled[i];
+    }
+    if (delta_20x10_out) {
+        for (k = 0; k < CCMPC_HORIZON; ++k) {
+            for (s = 0; s < CCMPC_K_SLOTS; ++s) {
+                delta_20x10_out[k * CCMPC_K_SLOTS + s] = delta_tmp[k][s];
+            }
+        }
+    }
+}
+
+extern void joint_nmpc_compare_opt_vs_uni_frozen(
+    const CcmpcNmpcState *st_in,
+    const double goal_state[7],
+    const CcmpcHorizonContext *hctx,
+    const double x_hat[CCMPC_NX],
+    double *delta_l2_diff,
+    double *u_l2_diff,
+    double *u0_l2_diff,
+    double *x_max_pos_diff,
+    double *x_mean_pos_diff
+);
+
+CCMPC_API void ccmpc_compare_opt_vs_uni_frozen(
+    const CcmpcController *ctrl,
+    double *delta_l2_diff,
+    double *u_l2_diff,
+    double *u0_l2_diff,
+    double *x_max_pos_diff,
+    double *x_mean_pos_diff
+) {
+    if (!ctrl) return;
+    joint_nmpc_compare_opt_vs_uni_frozen(
+        &ctrl->nmpc, ctrl->goal_state, &ctrl->horizon, ctrl->perc.x_hat,
+        delta_l2_diff, u_l2_diff, u0_l2_diff, x_max_pos_diff, x_mean_pos_diff
+    );
+}
+
+CCMPC_API void ccmpc_test_kkt_compare(
+    const double *pi_arr,
+    const double *dw_arr,
+    const double *sw_arr,
+    int n_act,
+    double d_min,
+    double d_max,
+    double eps_cap,
+    double *max_delta_diff_out,
+    double *obj_gap_out,
+    double *kkt_res_newton_out,
+    double *kkt_res_bisect_out,
+    double *primal_feas_newton_out,
+    double *time_newton_us_out,
+    double *time_bisect_us_out
+) {
+    joint_nmpc_compare_kkt_solvers(
+        pi_arr, dw_arr, sw_arr, n_act, d_min, d_max, eps_cap,
+        max_delta_diff_out, obj_gap_out, kkt_res_newton_out, kkt_res_bisect_out,
+        primal_feas_newton_out, time_newton_us_out, time_bisect_us_out
+    );
+}
+
+extern void joint_nmpc_test_narrow_gate(
+    double gate_dw_center,
+    double sigma_w_gate,
+    double d_max,
+    int risk_mode,
+    int use_dist_penalty,
+    double *y_end_out,
+    double *y_max_out,
+    double *min_dw_out,
+    double *sum_delta_out,
+    double *sum_risk_out,
+    double *max_cell_viol_out,
+    double *kkt_res_out,
+    int *hard_feasible_out
+);
+
+CCMPC_API void ccmpc_test_narrow_gate(
+    double gate_dw_center,
+    double sigma_w_gate,
+    double d_max,
+    int risk_mode,
+    int use_dist_penalty,
+    double *y_end_out,
+    double *y_max_out,
+    double *min_dw_out,
+    double *sum_delta_out,
+    double *sum_risk_out,
+    double *max_cell_viol_out,
+    double *kkt_res_out,
+    int *hard_feasible_out
+) {
+    joint_nmpc_test_narrow_gate(
+        gate_dw_center, sigma_w_gate, d_max, risk_mode, use_dist_penalty,
+        y_end_out, y_max_out, min_dw_out, sum_delta_out, sum_risk_out,
+        max_cell_viol_out, kkt_res_out, hard_feasible_out
+    );
 }

@@ -5,6 +5,7 @@ ccmpc_c/build/
 *.so
 *.dylib
 *.obj
+!models/**/*.obj
 *.o
 *.lib
 *.exp

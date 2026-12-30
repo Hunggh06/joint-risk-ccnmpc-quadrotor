@@ -15,6 +15,7 @@ typedef struct {
     double slot_s_mat[CCMPC_K_SLOTS][9];
     double slot_yaw_rad[CCMPC_K_SLOTS];
     double slot_sigma_w[CCMPC_STEPS][CCMPC_K_SLOTS];
+    double slot_Po_pos[CCMPC_STEPS][CCMPC_K_SLOTS][9];
     int    slot_active[CCMPC_K_SLOTS];
     int    slot_track_id[CCMPC_K_SLOTS];
     int    n_slots_used;

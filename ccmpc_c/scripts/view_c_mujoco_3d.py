@@ -527,7 +527,7 @@ class _BranchRunner:
         self.lib = lib
         self.mode = mode
         self.mode_tag = mode.upper()
-        self.mode_id = 1 if mode == "uniform" else 0
+        self.mode_id = 1 if mode == "uniform" else (2 if mode == "ira" else 0)
         self.plant = MuJoCoPlant(
             x0_vals=cfg.start,
             goal_pos=cfg.goal_position,
