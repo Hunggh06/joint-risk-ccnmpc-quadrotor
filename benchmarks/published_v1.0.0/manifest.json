@@ -1,6 +1,6 @@
 {
   "release_dataset_version": "v1.0.0",
-  "patch_audit_version": "v1.0.1",
+  "patch_audit_version": "v1.0.2",
   "algorithm_source_commit": "89b7ef6b0303a560a233da08c4222e8cb683da8e",
   "release_tag_v1_0_0_commit": "2cf60a0bcb995b0f93027c41fdad681f5857d102",
   "frozen_architecture": "A7 (--no-dist --no-homotopy) + Rockafellar-Wets Inequality AL-NMPC + Exact Closed-Form KKT + Predictive Safety Filter (H_sf = 0.15 s, Stage-4 Emergency Safety Fallback) + Online 4-State Harmonic EKF + 6-DOF Quaternion SMC",
@@ -30,56 +30,57 @@
       "description": "Uncontended single-worker real-time timing benchmark (N=10 subset: seeds 400-409, workers=1)",
       "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 10 --start-seed 400 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model harmonic --workers 1 --csv ccmpc_c/outputs/final_10seeds_400_409_1worker_harmonic_al_psf015.csv",
       "data_rows": 20,
-      "size_bytes": 9344,
-      "sha256": "f1c25e7dcd5ea8bf6a12a43759c4030237b6b95127ed97f86561ca66c49c390d"
+      "size_bytes": 9323,
+      "sha256": "2469a1c6e70bdc7750b671c830b02b5562b568eee9cda4b3ea39f8ce3dd396d9"
     },
     {
       "filename": "final_50seeds_400_449_harmonic_al_psf015.csv",
       "description": "Pilot unseen evaluation (N=50 seeds: 400-449, 8 workers; pooled with 500-609 for N=160 exploratory analysis)",
       "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 50 --start-seed 400 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model harmonic --workers 8 --csv ccmpc_c/outputs/final_50seeds_400_449_harmonic_al_psf015.csv",
       "data_rows": 100,
-      "size_bytes": 44823,
-      "sha256": "525d301c5d2a42fe0b7d79af19b082154d8b5fbf2c996cbdcac1ef44c6b054cb"
+      "size_bytes": 44722,
+      "sha256": "bc8db0dfffc9be49c2c851ae2e93f180e1425f34c2f97451afe655e2809b9369"
     },
     {
       "filename": "gen_nonsin_20seeds_650_669_cv.csv",
       "description": "Out-of-model non-sinusoidal trapezoidal stop-and-go baseline with Constant-Velocity KF (N=20 seeds: 650-669)",
       "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 20 --start-seed 650 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model cv --obs-motion nonsin --workers 8 --csv ccmpc_c/outputs/gen_nonsin_20seeds_650_669_cv.csv",
       "data_rows": 40,
-      "size_bytes": 19629,
-      "sha256": "4ca402cbb9f52a18c45a01682cfaabf643b1aede88f820520d1985c7e8915574"
+      "size_bytes": 19588,
+      "sha256": "21f2d1d819f66eb9347ec76d81ffc3b7d44d36b5328860dab08a8c738c1eff76"
     },
     {
       "filename": "gen_nonsin_20seeds_650_669_harmonic.csv",
       "description": "Out-of-model non-sinusoidal trapezoidal stop-and-go generalization with Online Harmonic EKF (N=20 seeds: 650-669)",
       "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 20 --start-seed 650 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model harmonic --obs-motion nonsin --workers 8 --csv ccmpc_c/outputs/gen_nonsin_20seeds_650_669_harmonic.csv",
       "data_rows": 40,
-      "size_bytes": 18568,
-      "sha256": "ed6e1137c1048ef7ea12a9059db6fc21157e0f6775d4020c4645fb28a2a434a9"
+      "size_bytes": 18527,
+      "sha256": "5372ba2882714728be92e77fe701332ff5cd4b9ba7c2c150d2c54fb2e7441814"
     },
     {
       "filename": "prereg_110seeds_500_609_harmonic_al_psf015.csv",
       "description": "Pre-registered independent unseen verification (N=110 seeds: 500-609, 8 workers)",
       "command": "python ccmpc_c/scripts/run_monte_carlo_c_mujoco.py --scenario narrow --seeds 110 --start-seed 500 --duration 55.0 --delta-max 0.005 --no-dist --no-homotopy --enable-al --enable-feas-gate --psf-horizon 3 --pred-model harmonic --workers 8 --csv ccmpc_c/outputs/prereg_110seeds_500_609_harmonic_al_psf015.csv",
       "data_rows": 220,
-      "size_bytes": 97903,
-      "sha256": "f225cdc70711fabaac29489577badf57c6951d03115f24ba18c159f66f293d4a"
+      "size_bytes": 97682,
+      "sha256": "1b421ffa0bdf57c3729249a0b194156eb346057e9c2f1e29fdebd205a64cc59b"
     },
     {
       "filename": "v100_traj_seed402_opt.csv",
       "description": "Per-tick 3D closed-loop trajectory telemetry on Seed 402 (OPTIMIZED, 1101 ticks)",
       "command": "Generated via frozen v1.0.0 MuJoCo closed-loop runner on Seed 402 (mode=optimized, narrow dense corridor)",
       "data_rows": 1101,
-      "size_bytes": 189519,
-      "sha256": "56bdf2803efc802290520d6c263798000fc5cb5a048d10314982cb3e43113e61"
+      "size_bytes": 188417,
+      "sha256": "18918a4f8960a9dfe792d88b6f798c7def543c30a829a5782976560a7312bddb"
     },
     {
       "filename": "v100_traj_seed402_uni.csv",
       "description": "Per-tick 3D closed-loop trajectory telemetry on Seed 402 (UNIFORM, 1101 ticks)",
       "command": "Generated via frozen v1.0.0 MuJoCo closed-loop runner on Seed 402 (mode=uniform, narrow dense corridor)",
       "data_rows": 1101,
-      "size_bytes": 189631,
-      "sha256": "32b704ad7241036bfbf00ab2d3a4b33a36e11cf088cf4c5d17db691591c04548"
+      "size_bytes": 188529,
+      "sha256": "3a300fd6c3be24c2aea40a744fff483a1ef245a0a31fe4ac4d8f401ab50f875c"
     }
-  ]
+  ],
+  "line_endings": "LF (enforced across all platforms via .gitattributes)"
 }

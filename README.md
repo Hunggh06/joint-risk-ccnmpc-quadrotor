@@ -1,12 +1,12 @@
 <div align="center">
 
-# Real-Time Joint Risk CC-NMPC for Quadrotors (`v1.0.1`)
+# Real-Time Joint Risk CC-NMPC for Quadrotors (`v1.0.2`)
 
 **Pure-C99 (C89-compatible) Joint Risk Allocation Chance-Constrained NMPC with Inequality Augmented Lagrangian,
 Short-Horizon Predictive Safety Filter (`H_sf = 0.15 s`), Online 4-State Harmonic EKF,
 and 6-DOF Quaternion Sliding Mode Control on MuJoCo Crazyflie 2.**
 
-[![Release](https://img.shields.io/badge/release-v1.0.1-blue.svg)](https://github.com/Hunggh06/joint-risk-ccnmpc-quadrotor/releases/tag/v1.0.1)
+[![Release](https://img.shields.io/badge/release-v1.0.2-blue.svg)](https://github.com/Hunggh06/joint-risk-ccnmpc-quadrotor/releases/tag/v1.0.2)
 [![CI](https://github.com/Hunggh06/joint-risk-ccnmpc-quadrotor/actions/workflows/ci.yml/badge.svg)](https://github.com/Hunggh06/joint-risk-ccnmpc-quadrotor/actions/workflows/ci.yml)
 [![C99](https://img.shields.io/badge/C-C99%20Zero--Dependency-00599C.svg)](#installation--build)
 [![MuJoCo](https://img.shields.io/badge/physics-MuJoCo%20Crazyflie%202-6f42c1.svg)](#quick-start--reproducibility)
@@ -257,9 +257,9 @@ python ccmpc_c/scripts/generate_v100_figures.py
 
 ```text
 .
-├── README.md                      # Main project documentation (v1.0.1)
+├── README.md                      # Main project documentation (v1.0.2)
 ├── TECHNICAL_REPORT.md            # Mathematical derivations, KKT proofs & reproducibility audit
-├── CHANGELOG.md                   # Release history (v0.1.0 -> v1.0.0 -> v1.0.1)
+├── CHANGELOG.md                   # Release history (v0.1.0 -> v1.0.0 -> v1.0.1 -> v1.0.2)
 ├── CITATION.cff                   # Citation metadata
 ├── LICENSE                        # MIT License
 ├── requirements.txt               # Cross-platform Python dependencies
@@ -291,7 +291,7 @@ If you use this codebase or benchmark suite in your work, please cite [CITATION.
 @software{do2026jointriskccnmpc,
   author       = {Do, Viet Hung},
   title        = {Real-Time Joint Risk Allocation Chance-Constrained NMPC for Quadrotors},
-  version      = {1.0.1},
+  version      = {1.0.2},
   year         = {2026},
   url          = {https://github.com/Hunggh06/joint-risk-ccnmpc-quadrotor},
   license      = {MIT}

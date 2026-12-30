@@ -2,6 +2,12 @@
 
 All notable changes to **Joint-Risk CC-NMPC for Quadrotors** are documented in this file.
 
+## [v1.0.2] - 2026-12-30
+
+### Cross-Platform Checksum & Scientific Precision Patch (`v1.0.2`, algorithm & numerical data unchanged)
+- Enforced LF line endings on `benchmarks/published_v1.0.0/*.csv` via `.gitattributes` and recomputed `SHA256SUMS` and `manifest.json` (`sha256`, `size_bytes`) from the LF-normalized CSV files with zero changes to experimental values, fixing `sha256sum -c` on Linux CI while preserving Windows parity.
+- Replaced the untested "statistically equivalent" cross-platform phrasing in `TECHNICAL_REPORT.md` with an accurate statement that individual trajectories can diverge across compiler/MuJoCo versions and formal multi-seed cross-platform equivalence has not been tested.
+
 ## [v1.0.1] - 2026-12-30
 
 ### Reproducibility & Portability Patch (`v1.0.1`, algorithm & data frozen)

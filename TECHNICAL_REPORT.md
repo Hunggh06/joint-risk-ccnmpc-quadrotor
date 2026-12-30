@@ -1,4 +1,4 @@
-# Technical Report — Real-Time Joint Risk Allocation CC-NMPC (`v1.0.1`)
+# Technical Report — Real-Time Joint Risk Allocation CC-NMPC (`v1.0.2`)
 
 **Frozen Release Architecture:** **Joint Risk Inequality AL-NMPC** (`--no-dist --no-homotopy`, `--delta-max 0.005`) + **Short-Horizon Predictive Safety Filter (`H_sf = 0.15 s`) with Stage-4 Emergency Safety Fallback** + **Online 4-State Harmonic EKF** + **6-DOF Quaternion SMC**.
 
@@ -131,7 +131,7 @@ Instrumenting every stage of Seed 500 across `lcc64`, `GCC -O0`, and `GCC -O3` o
 2. **Ticks `k = 78–80` (`t = 3.90–4.00 s`):** Near discrete switching boundaries in `joint_nmpc.c` (Armijo step ladder `alphas[9] = {1.0, 0.4, ...}`, SPG early-stop `sr <= 0.015`, outer AL threshold `max_cv_al <= 1e-4` / `3×` penalty jump), the `10^-13` state difference amplifies rapidly (`dx_true: 5.5e-12 -> 2.2e-9 -> 8.6e-3 m` by `k = 134`).
 3. **Ticks `k = 147` (`t = 7.35 s`) & `k = 282` (`t = 14.10 s`):** The first discrete PSF stage split (`ga = 0` vs. `ga = 1`) occurs at `k = 147` (`dx_true = 0.1035 m`), followed by the first Top-10 obstacle slot split at `k = 282`, steering the drone into different dynamic-obstacle passing windows. Between `MuJoCo 3.10.0` (Windows) and `MuJoCo 3.17.0` (Linux), physics-library updates add a second independent `~10^-16` per-substep perturbation.
 
-**Conclusion:** There is **no** uninitialized memory, ABI/struct mismatch, or RNG discrepancy; within any fixed `(OS, C compiler + flags, libm, MuJoCo)` tuple the simulation is strictly bit-deterministic, whereas cross-compiler / cross-MuJoCo-version runs represent statistically equivalent realizations of a chaotic piecewise-nonsmooth closed-loop NMPC system.
+**Conclusion:** There is **no** uninitialized memory, ABI/struct mismatch, or RNG discrepancy; within any fixed `(OS, C compiler + flags, libm, MuJoCo)` tuple the simulation is strictly bit-deterministic, whereas cross-compiler / cross-MuJoCo-version runs can produce distinct individual-seed trajectories due to 1-ULP sensitivity in a chaotic piecewise-nonsmooth closed-loop NMPC system. Formal multi-seed cross-platform statistical equivalence has not been tested in this release and remains outside the verified claims of `v1.0.x`.
 
 ---
 
